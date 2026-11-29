@@ -2037,6 +2037,8 @@ Controllers 目标位置：
     - 销账凭据里必须引用可核验的跟踪文档路径，不能只在任务板写个数字。
     - 这条教训应当回写到任务板登记纪律里：**写挂账前必须验证落点文件确实存在**（锚核验是事后才检查的，事前没人替你守这条）。
 
+    ㈥ **2026-11-29 接手会话已办（追记；上面 ㈣ 的原话一字不删，K-17 已在任务板销账）**＝㈠ **名单来源换成现成权威表格**，不再依赖那个不存在的脚本：`evidence/甲裁之后_老卡施工清单.xlsx` 页签「甲一 7 枚·立刻能做」共 **8 行**（1 表头＋7 枚），逐行抄录、未加推测；同工作簿页签「先读我」第 7 行就是这一档的定义原文。㈡ 7 枚＝`shu_018` 关平·龙吟／`qun_015` 陈宫·明策／`wu_012` 鲁肃·缔盟／`wu_008` 孙尚香·结姻／`shu_012` 卧龙诸葛亮·看破／`wei_018` 荀攸·奇策／`qun_014` 左慈·新生；每个 id 都逐个对过 `src/data/generals.ts` 的 `createGeneral`。㈢ 跟踪文档已建＝**`PROJECT_SKILL_CHANGE_TRACKING.md`**（仓库根目录；本仓库项目文档惯例即根目录 `PROJECT_*.md`，未另开 `docs/`）：逐卡登记 id／将名／势力／技能／权威文本／以哪份表为准／反解器退回的段／限次，并单列一节写清它与 K-10 的分工与复核方法。㈣ 销账凭据＝`PROJECT_TASK_BOARD.md` 的 `⧗销账 K-17` 行（引用上面那份文档路径）；账本重投影后「挂账开放」12→**11**。㈤ 本笔 `src/` **零字节**、7 枚的 `description` 与 `effects[].runtime` 一字未动 ⇒ **K-10 仍等业主挑解析器形状**，名单与内容刀就此脱钩。㈥ 读数（终树现场跑，逐条可复跑；耗时逐趟会抖、故不写死秒数）＝账本守卫 **28 例全过**；闸一 check exit 0／闸二 lint exit 0（0 error）／闸三 **195 文件·2,906 例全过**（0 红）／闸四 build exit 0·`dist/index.html` **2,379,878 B**／闸五 AI 演练 exit 0·**10 games**·winner dist `{1:3, 2:7}`·VIOLATIONS=0。㈦ **⚠️ 一处口径提醒**：HANDOFF_TEMP.md 里那句 `node scripts/livingCriteriaGuard.test.mjs` **不能照抄**——那份文件是 vitest 测试，直接 node 跑会 `TypeError: Cannot read properties of undefined (reading 'config')`；要么 `npx vitest run scripts/livingCriteriaGuard.test.mjs`，要么跟着闸三整趟跑。
+
 
 ## 13. 当前默认路线
 
