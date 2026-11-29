@@ -424,6 +424,19 @@ export const effectModeLabels: Record<SkillEffectMode, string> = {
 export interface Skill {
   name: string;
   description?: string;
+  /**
+   * K-10（2.9.34·用户裁「档 D」）：「卡面话逐字照表，引擎今天只做得出一部分」时，
+   * **没做的那几段原文**摆在这一格里——卡面话一格不润色，欠的那几段另起一处点名。
+   *
+   * 三条纪律（与 `description` 同一条判据的两个面，不是第二套口径）：
+   *  · **逐字**：每一段都必须是同一枚技能 `description` 的原文子串（不许改写、不许补全）；
+   *  · **可复算**：整格必须等于 `skills/skillTextParse.ts` 的 `parseSkillText(description).issues`
+   *    逐段原文（已落成徽章的那几段除外）——解析器多认一段、少认一段，证人当场变红；
+   *  · **只官方卡带**：它是"这枚官方卡还欠账"的账，不是玩家自制内容的字段；编辑面的
+   *    技能副本不搬运这一格（副本的话由玩家自己管）。
+   * 展示话术只有一份＝`components/SkillPendingNotice.tsx`（对局卡面／演练场／图鉴三处共用）。
+   */
+  pendingSegments?: string[];
   /** v2.8.19：徽章可多枚并存，读写一律走 domain/skillTags.ts 的 tagsOf()。 */
   tags?: SkillTag[];
   /** 旧形态（单枚）：仍然读得到，任何写出面不再产生它。 */
@@ -569,6 +582,61 @@ const SK_LONGYIN: Skill = {
     trigger: { type: 'onBecomingTarget' },
     runtime: { type: 'GAIN_ARMOR', value: 1, target: 'SELF' },
   }],
+};
+/**
+ * ── K-10（2.9.34·用户裁「档 D」）：卡面话与引擎的诚实分家 ──
+ *
+ * 下面五枚（明策／缔盟／结姻／看破／奇策）是「甲一 7 枚」里**今天真能落的那一半**：
+ * 话照用户自己的表（`evidence/甲裁之后_老卡施工清单.xlsx` 页签「甲一 7 枚·立刻能做」，
+ * 「权威文本」列）逐字印上；效果一格不填；欠的那几段用 `pendingSegments` 原文点名，
+ * 由 `components/SkillPendingNotice.tsx` 摆在卡面上（三处卡面共用一句话术）。
+ *
+ * **为什么不是"把能读的那 1 块也落下来"**（这一句是现场量出来的，不是推断）：
+ * 2.9.34 拿真解析器重读这 5 句，读进的那一块一律是**代价**（`DISCARD` 弃 1/2/3 张手牌），
+ * 而且**没有触发时机**；其余整句全进 `issues`（退回），并附一条 `notices`
+ * 「这条效果还没写什么时候发动」。「弃 X 使 Y」这个写法引擎今天没有
+ * （甲二「支付代价（弃X使Y）」那一形态还没建），`judgeSkillEffect` 对没有 trigger 的效果
+ * 又一律点名 `NO_TRIGGER` 整条跳过 ⇒ **把这块落下来的唯一后果**是账本里多出一条
+ * "谁给它补上触发时机，它就会替玩家扔牌、什么也不发生"的雷。⇒ 宁可不落（零 runtime）。
+ *
+ * **另外两枚为什么不在这批里**：
+ *  · 关平·龙吟＝用户 2026-10-05 明裁「暂不改、保持现状」（`PROJECT_HISTORY_AI.md` §12-107⑥），
+ *    且它今天那一条 `onBecomingTarget → GAIN_ARMOR` 是 4 处测试的证人（护甲队尾语义／
+ *    内置内容批次名单），要换就得连证人一起换＝另一刀；
+ *  · 左慈·新生＝解析器把「死亡时，回复1点体力」读成一条**带时机的真效果**，而同一句里
+ *    另有 4 段退回（限定技徽章／撤退一名区域／若…则失去「化身」／获得场上别人的技能）——
+ *    落它的后果是"会响、但只响一半"，比空壳更容易骗人，按档 D 的口径先挂回甲二。
+ */
+const SK_MINGCE: Skill = {
+  name: '明策',
+  description: '回合限一次，你可以弃置1张牌，让己方一名角色对一名其他角色造成一次无视距离的近战伤害，受到伤害的角色（若未被击杀）在本回合结束时恢复体力至上限。',
+  pendingSegments: [
+    '让己方一名角色对一名其他角色造成一次无视距离的近战伤害',
+    '受到伤害的角色（若未被击杀）在本回合结束时恢复体力至上限',
+  ],
+};
+const SK_DIMENG: Skill = {
+  name: '缔盟',
+  description: '弃1张手牌，使一名其他玩家的角色直到己方回合前无法攻击己方角色',
+  pendingSegments: ['使一名其他玩家的角色直到己方回合前无法攻击己方角色'],
+};
+const SK_JIEYIN: Skill = {
+  name: '结姻',
+  description: '弃两张手牌，使你和一名其他角色各自回复1点体力',
+  pendingSegments: ['使你和一名其他角色各自回复1点体力'],
+};
+const SK_KANPO: Skill = {
+  name: '看破',
+  description: '你可以弃置2张手牌，使一名角色技能发动失效',
+  pendingSegments: ['使一名角色技能发动失效'],
+};
+const SK_QICE: Skill = {
+  name: '奇策',
+  description: '限定技，弃3张手牌，对一名目标造成2点伤害',
+  // 徽章那一半今天就能落（解析器原话：限定技是徽章，不写在效果句里，请勾在徽章那一格），
+  // 所以它不算"欠账的一段"；真正欠的只有后面那半句。
+  tags: ['限定技'],
+  pendingSegments: ['对一名目标造成2点伤害'],
 };
 const SK_FULI: Skill = {
   name: '伏枥',
@@ -985,7 +1053,7 @@ const weiGenerals: General[] = [
   createGeneral('wei_015', '邓艾', '魏', 4, [SK_TUNTIAN_WEI, { name: '凿险', description: '限定技，你可以对一名其他角色造成1点伤害，若其在营地区域则造成3点伤害' }]),
   createGeneral('wei_016', '钟会', '魏', 4, [{ name: '权计', description: '受到伤害后，你移出场外（调离）直到己方下个回合开始，对伤害来源造成1点伤害' }, { name: '自立', description: '锁定技，当你加入场上（回归）时，对同一区域内的其他角色造成1点伤害' }]),
   createGeneral('wei_017', '王异', '魏', 3, [{ name: '贞烈', description: '锁定技，当你成为其他角色技能或攻击目标时，你可以弃置1张手牌并失去1点体力令其无效' }, { name: '秘计', description: '死亡时，使己方一名角色近战攻击力+1' }]),
-  createGeneral('wei_018', '荀攸', '魏', 3, ['奇策', { name: '智愚', description: '己方角色受到攻击伤害后，若己方玩家没有手牌则摸1张牌' }]),
+  createGeneral('wei_018', '荀攸', '魏', 3, [SK_QICE, { name: '智愚', description: '己方角色受到攻击伤害后，若己方玩家没有手牌则摸1张牌' }]),
   createGeneral('wei_019', '李典', '魏', 4, ['恂恂', { name: '忘隙', description: '限定技，使你和一名其他角色还原' }]),
   createGeneral('wei_020', '满宠', '魏', 3, [{ name: '峻刑', description: '放置时，对所有受伤角色造成1点伤害' }, { name: '御策', description: '你受到已受伤的角色攻击后，回复1点体力' }]),
   createGeneral('wei_021', '张春华', '魏', 3, [{ name: '绝情', description: '锁定技，你的远程伤害-1，你的攻击不造成伤害，改为目标流失与攻击力相同的体力' }, { name: '伤逝', description: '死亡时，使1名其他角色流失1点体力' }]),
@@ -1013,7 +1081,7 @@ const shuGenerals: General[] = [
   createGeneral('shu_009', '魏延', '蜀', 4, [SK_KUANGGU]),
   createGeneral('shu_010', '姜维', '蜀', 4, [{ name: '挑衅', description: '回合限1次，令一名其他攻击范围内的角色对你进行攻击，若你存活，则回复1点体力，并对其造成1点伤害' }, { name: '志继', description: '回合结束若己方玩家没有手牌，则获得“观星”和锁定技：回合结束时，己方玩家丢弃所有手牌。' }]),
   createGeneral('shu_011', '刘禅', '蜀', 3, [{ name: '享乐', description: '受到伤害时候，同区域相邻的目标也会受到1点伤害' }, { name: '放权', description: '回合限1次，放弃移动和攻击，使一名其他角色的技能释放限制次数+1' }]),
-  createGeneral('shu_012', '卧龙诸葛亮', '蜀', 3, ['八阵', { name: '火计', description: '限定技，对一名受伤角色造成2点伤害' }, '看破']),
+  createGeneral('shu_012', '卧龙诸葛亮', '蜀', 3, ['八阵', { name: '火计', description: '限定技，对一名受伤角色造成2点伤害' }, SK_KANPO]),
   createGeneral('shu_013', '庞统', '蜀', 3, [{ name: '连环', description: '回合限1次，选择一名角色，使其直到下个己方玩家回合前被压制' }, { name: '涅槃', description: '限定技，当你被击杀时，体力值回复到3点，获得1、锁定技，受到的远程伤害+1；2、从“看破”、“八卦”、“火计”选择一名技能获得。' }]),
   createGeneral('shu_014', '徐庶', '蜀', 3, [{ name: '举荐', description: '限定技：你可以失去X点体力，令己方玩家从武将池上方翻开（2xX）张牌，选择其中x张加入手卡' }, { name: '无言', description: '锁定技：你因技能受到的伤害或回复量变为0' }]),
   createGeneral('shu_015', '马谡', '蜀', 3, [{ name: '心战', description: '回合限1次，若有一名其他玩家控制三名及以上角色，可以弃置1张手牌，使其中一名角色失去1点体力' }, { name: '挥泪', description: '锁定技：死亡时，击杀你的目标失去所有护甲' }]),
@@ -1035,11 +1103,11 @@ const wuGenerals: General[] = [
   createGeneral('wu_005', '周瑜', '吴', 3, [SK_YINGZI, { name: '反间', description: '限定技，使全场任意名角色流失1点体力' }]),
   createGeneral('wu_006', '大乔', '吴', 3, [{ name: '国色', description: '当你所在区域存在其他角色时，你无法被选择为攻击目标' }, { name: '流离', description: '你死亡时，可以使一名其他角色也承受本次伤害' }]),
   createGeneral('wu_007', '陆逊', '吴', 3, [{ name: '谦逊', description: '锁定技，同一区域内存在其他角色，则你受到的伤害-1' }, SK_LIANYING]),
-  createGeneral('wu_008', '孙尚香', '吴', 3, ['结姻', SK_XIAOJI]),
+  createGeneral('wu_008', '孙尚香', '吴', 3, [SK_JIEYIN, SK_XIAOJI]),
   createGeneral('wu_009', '小乔', '吴', 3, [{ name: '天香', description: '当你受到伤害或流失体力时，可以使一名其他角色回复1点体力' }, { name: '红颜', description: '锁定技，回合结束，你流失1点体力' }]),
   createGeneral('wu_010', '太史慈', '吴', 4, [{ name: '天义', description: '回合限1次，己方角色受到伤害后，你可以对伤害来源进行1次攻击' }]),
   createGeneral('wu_011', '周泰', '吴', 4, [{ name: '不屈', description: '锁定技，你受到伤害-1，其他角色无法攻击其同一区域的其他角色' }, { name: '奋激', description: '死亡时，使一名己方角色撤退一名区域。' }]),
-  createGeneral('wu_012', '鲁肃', '吴', 3, [{ name: '好施', description: '放置时，己方玩家抽2张牌，如有装备牌则将使用其中装备牌为一名其他玩家叠甲' }, '缔盟']),
+  createGeneral('wu_012', '鲁肃', '吴', 3, [{ name: '好施', description: '放置时，己方玩家抽2张牌，如有装备牌则将使用其中装备牌为一名其他玩家叠甲' }, SK_DIMENG]),
   createGeneral('wu_013', '张昭张纮', '吴', 3, ['直谏', '固政']),
   createGeneral('wu_014', '凌统', '吴', 4, [{ name: '旋风', description: '回合限1次，当你叠甲或失去护甲时，其对近战区域的任意名角色造成1点伤害' }]),
   createGeneral('wu_015', '徐盛', '吴', 4, [{ name: '破军', description: '你近战攻击体力值大于等于你的角色后，其撤退一名区域' }]),
@@ -1067,7 +1135,7 @@ const qunGenerals: General[] = [
   createGeneral('qun_012', '蔡文姬', '群', 3, [{ name: '悲歌', description: '回合限一次，己方角色被攻击后，你可以弃1张手牌，若为黑色，你与伤害来源角色一起流失1点体力，若为红色，你流失1点体力，己方该角色回复1点体力' }, SK_DUANCHANG]),
   createGeneral('qun_013', '贾诩', '群', 3, [{ name: '帷幕', description: '你受到的技能伤害-1，己方回合无法被选择为攻击目标' }, { name: '乱武', description: '限定技，本使所有玩家场上所有角色按顺序马上发动一次攻击，若没有进行攻击，则流失1点体力' }, { name: '完杀', description: '限定技，使一名其他角色无法被补给' }]),
   createGeneral('qun_014', '左慈', '群', 3, [{ name: '化身', description: '你受到同一势力的攻击伤害-1，回合限一次，你近战攻击或被近战攻击后，转变自己势力与该角色相同' }, '新生']),
-  createGeneral('qun_015', '陈宫', '群', 3, ['明策', { name: '智迟', description: '锁定技，你的所有攻击力-2，你在己方回合外受到伤害后，直到己方下个回合前受到的所有伤害为0。' }]),
+  createGeneral('qun_015', '陈宫', '群', 3, [SK_MINGCE, { name: '智迟', description: '锁定技，你的所有攻击力-2，你在己方回合外受到伤害后，直到己方下个回合前受到的所有伤害为0。' }]),
   createGeneral('qun_016', '高顺', '群', 4, [{ name: '陷阵', description: '若你所在区域没有其他角色，你的近战攻击无视防具且伤害+1' }, { name: '禁酒', description: '锁定技，你不能被补给。' }]),
 ];
 

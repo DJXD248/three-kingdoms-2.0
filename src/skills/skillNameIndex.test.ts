@@ -519,6 +519,20 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     ['shu_004', '空城'],
   ];
 
+  /**
+   * K-10（2.9.34·用户裁「档 D」）落字的五格＝[将号|技能名]。
+   * 与甲三那 90 格**同一形态**（有话、无 runtime），但两笔账要能拆开：
+   * 甲三＝补话（话只补、效果没有）；K-10＝话照表逐字 ＋ 欠的那几段原文点名
+   * （`Skill.pendingSegments`，证人＝`skills/k10CardText.test.ts`）。
+   */
+  const K10_TEXT_ONLY: readonly string[] = [
+    'qun_015|明策',
+    'wu_012|缔盟',
+    'wu_008|结姻',
+    'shu_012|看破',
+    'wei_018|奇策',
+  ];
+
   const key = (id: string, name: string) => `${id}|${name}`;
   /** 按 将号＋技能名 取那一枚；命中零枚或多枚都返回 undefined（定位这一关自己会红）。 */
   const cellOf = (id: string, name: string): Skill | undefined => {
@@ -561,20 +575,26 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     expect(bad, '这些格长出了可结算内容⇒本刀改到玩法了：' + bad.join(',')).toEqual([]);
   });
 
-  it('手写批「有卡面话但无可结算内容」＝改前 0 ＋ 本刀 90（正向断言，不是"大于 0"）', () => {
+  it('手写批「有卡面话但无可结算内容」＝改前 0 ＋ 甲三 90 ＋ K-10 5（正向断言，不是"大于 0"）', () => {
     // 判据与本文件"空壳"那一把尺同源：有非空 description 且 hasSettleableContent === false。
     // 改前读数 0 是 2026-11-04 在同一棵树上现场量的（用户手写的 96 张里，凡有卡面话的那 42 格全带真内容）。
+    // v2.9.34 K-10（用户裁「档 D」）再落 5 枚：明策／缔盟／结姻／看破／奇策——话照表逐字、
+    // 效果一格不填、欠账用 pendingSegments 点名 ⇒ 90 ＋ 5 ＝ 95；同批的龙吟／新生照旧一个
+    // 字节没动（证人＝skills/k10CardText.test.ts），所以这里只多这 5 格。
     const withTextButNoRuntime = AUTHORED_GENERALS
       .flatMap(g => g.skills ?? [])
       .filter(s => String(s.description ?? '') !== '' && !hasSettleableContent(s));
-    expect(withTextButNoRuntime).toHaveLength(90);
-    // 且这 90 枚**就是**名单里那 90 格：不许多、不许少、不许错位到别的将身上。
+    expect(withTextButNoRuntime).toHaveLength(95);
+    // 且这 95 枚**就是**「甲三那 90 格 ＋ K-10 这 5 格」：不许多、不许少、不许错位到别的将身上。
     const foundKeys = AUTHORED_GENERALS
       .flatMap(g => (g.skills ?? [])
         .filter(s => String(s.description ?? '') !== '' && !hasSettleableContent(s))
         .map(s => key(g.id, String(s.name))))
       .sort();
-    expect(foundKeys).toEqual(JIA3_KEEP.map(([id, name]) => key(id, name)).sort());
+    expect(foundKeys).toEqual([
+      ...JIA3_KEEP.map(([id, name]) => key(id, name)),
+      ...K10_TEXT_ONLY,
+    ].sort());
   });
 
   it('料里那 4 格出自参考表的也在名单上（不只数总数）', () => {

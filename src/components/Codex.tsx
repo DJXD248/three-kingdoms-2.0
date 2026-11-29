@@ -5,6 +5,7 @@ import { allCards, GameCard } from '../data/cards';
 import SkillEditor from './SkillEditor';
 import { denialMessage } from '../domain/generalPolicy';
 import { skillTagMeanings, tagsOf } from '../domain/skillTags';
+import { SkillPendingNotice } from './SkillPendingNotice';
 
 type TabType = '将领' | '卡牌';
 
@@ -335,6 +336,7 @@ export default function Codex() {
                       ))}
                     </div>
                     {s.description && <p className="text-amber-300/60 text-xs mt-1">{s.description}</p>}
+                    <SkillPendingNotice skill={s} className="mt-1" />
                   </div>
                 ))}
               </div>

@@ -6,6 +6,7 @@ import {
 } from '../rules/battlefieldRules';
 import { General, factionColors, skillTagColors, allGenerals } from '../data/generals';
 import { skillTagMeanings, tagsOf } from '../domain/skillTags';
+import { SkillPendingNotice } from './SkillPendingNotice';
 import { getGeneralCardVisual } from '../utils/generalCardVisual';
 import { GameCard } from '../data/cards';
 import { getRuntimeCardId } from '../utils/runtimeIdentity';
@@ -504,7 +505,7 @@ export default function TestArena(){
               </div>}
               {fg&&fg.isArming&&<p className="mb-2 text-center text-xs text-blue-400/70">🛡️ 整备状态：正式对局里本回合不能移动、也不能攻击。演练场只对「移动」放开限制（整备中也可强行移动），「攻击」仍由引擎拦着＝整备中的将打不出人</p>}
               {fg&&own&&inEnemy&&<p className="mb-2 text-center text-xs text-yellow-500/60">⚠️ 敌方区域：补给额外消耗1张</p>}
-              <div className="mb-3"><h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-amber-400/80">技能</h3><div className="flex flex-wrap gap-1">{getGeneralWithEdits(g).skills.map((s,i)=><div key={i} className="rounded-lg border border-amber-700/20 bg-amber-900/30 px-2 py-0.5 text-xs text-amber-200"><span className="font-bold">{s.name}</span>{tagsOf(s).map(t=><span key={t} className="ml-1 text-[9px] px-1 py-0.5 rounded-full font-bold border" style={{color:skillTagColors[t],borderColor:skillTagColors[t]+'50',backgroundColor:skillTagColors[t]+'15'}} title={skillTagMeanings[t]}>{t}</span>)}{s.description&&<span className="text-amber-300/50 text-[10px] ml-1">— {s.description}</span>}</div>)}</div></div>
+              <div className="mb-3"><h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-amber-400/80">技能</h3><div className="flex flex-wrap gap-1">{getGeneralWithEdits(g).skills.map((s,i)=><div key={i} className="rounded-lg border border-amber-700/20 bg-amber-900/30 px-2 py-0.5 text-xs text-amber-200"><span className="font-bold">{s.name}</span>{tagsOf(s).map(t=><span key={t} className="ml-1 text-[9px] px-1 py-0.5 rounded-full font-bold border" style={{color:skillTagColors[t],borderColor:skillTagColors[t]+'50',backgroundColor:skillTagColors[t]+'15'}} title={skillTagMeanings[t]}>{t}</span>)}{s.description&&<span className="text-amber-300/50 text-[10px] ml-1">— {s.description}</span>}{s.pendingSegments?.length?<SkillPendingNotice skill={s}/>:null}</div>)}</div></div>
               {fg&&own&&<div className="flex flex-wrap gap-1.5 border-t border-amber-800/20 pt-2.5">
                 <button onClick={()=>canMov&&startMove(fg)} disabled={!canMov} className={`flex-1 rounded-lg py-1.5 text-xs font-bold ${canMov?'bg-blue-700/80 text-white hover:bg-blue-600':'cursor-not-allowed bg-slate-800 text-slate-500'}`}>🚶前进{isSch?' (-1牌)':''}</button>
                 <button onClick={()=>canAtk&&meleeN>0&&startAtk(fg,false)} disabled={!canAtk||meleeN===0} className={`flex-1 rounded-lg py-1.5 text-xs font-bold ${canAtk&&meleeN>0?'bg-red-700/80 text-white hover:bg-red-600':'cursor-not-allowed bg-slate-800 text-slate-500'}`}>⚔️近战</button>
