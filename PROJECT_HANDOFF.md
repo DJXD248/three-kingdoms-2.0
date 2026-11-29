@@ -2012,16 +2012,16 @@ Controllers 目标位置：
     ⑲ **K-17 执行状态（2026-11-29 当前会话遗留，未销账）**——挂账在 `PROJECT_TASK_BOARD.md` 第 86 行：「甲一 7 枚（老卡转档分档·卡面话与真效果一起换）具体是哪 7 张卡，至今没有任何跟踪文件登记」，下一步＝「只读跑一遍 `.ai-battle/make-plan-xlsx.mjs` 的同一判据」。如实登记问题点、根因、修复路线与未完成项，下一会话照此接手：
 
     ㈠ **发现的硬问题（三条，一条比一条挡路）**
-    1. `scripts/make-plan-xlsx.mjs` 不存在——scripts/ 目录下只有 `make-glossary-xlsx.mjs`、`make-living-criteria.mjs`、`make-converted-generals.mjs` 等；挂账里写的脚本名根本没在仓库里。
-    2. `.ai-battle/make-plan-xlsx.mjs` 也不存在——.ai-battle/ 目录 967 个文件全是日志、body、job json，没有 mjs 脚本。
+    1. `scripts/make-plan-xlsx.mjs` **从未存在过**——scripts/ 目录下只有 `make-glossary-xlsx.mjs`、`make-living-criteria.mjs`、`make-converted-generals.mjs` 等；挂账里写的脚本名根本没在仓库里（**不是被删**，git log --all --source -- "*make-plan*" 输出为空，整个历史零记录）。
+    2. `.ai-battle/make-plan-xlsx.mjs` 也从未存在过——.ai-battle/ 目录 967 个文件全是日志、body、job json，没有 mjs 脚本；git log --all --source -- "*xlsx*" 搜到的都是 `make-glossary-xlsx.mjs` 或 `转换后_三国卡牌.xlsx` 档案，没有 make-plan。
     3. 挂账落点的下一跑步直接指了一个不存在的文件——任务板锚核验（`scripts/livingCriteriaTasks.mjs` 的 validateTaskRecords）只能查落点文件是否存在、逐字锚是否命中，查不了"落点文件是不是挂账声称的那个工具"。这条约束的边界以前没暴露过，这次被 K-17 撞到了。
 
     ㈡ **根因**
     这个脚本要么是旧会话口头约定但从没真正落盘，要么是被后续会话删除了但挂账没同步。从挂账文字看（「名单按 .ai-battle/make-plan-xlsx.mjs 的同一判据现算」），写挂账的那个会话**自己也没去验证过这个文件是不是存在**——它相信了一个口头引用。
 
-    ㈢ **修复路线（下一会话按此顺序）**
-    1. 先 `git log --all --source -- "*make-plan*"` + `git log --all --source -- "*make-plan-xlsx*"` 全仓库搜一遍，看有没有被删或改名的痕迹；如果曾经存在过，从历史里找回来。
-    2. 如果历史里也从来没这个文件，直接读 §12-164 附近关于「甲一 7 枚」的判据原文（挂账落点写的就是这一段：「PROJECT_HANDOFF.md::甲一 7 枚**（卡面话与真效果一起换）要先在解析器形状里挑一档」），自己推导哪 7 张卡。判据原文比口头引用的脚本更可信。
+    ㈢ **修复路线（git log 已证伪历史痕迹，下一会话直接从步骤 2 起步）**
+    1. ~~先 git log --all 搜脚本历史~~——**已证伪**：git log --all --source -- "*make-plan*" 输出为空，整个仓库历史从未存在过这个脚本。跳过本步。
+    2. 直接读 §12-164 附近关于「甲一 7 枚」的判据原文（挂账落点写的就是这一段：「PROJECT_HANDOFF.md::甲一 7 枚**（卡面话与真效果一起换）要先在解析器形状里挑一档」），自己推导哪 7 张卡。判据原文比口头引用的脚本更可信。
     3. 找到 7 张卡之后，创建跟踪文档（比如 `docs/SKILL_CHANGE_TRACKING.md`），逐卡登记 id / 将名 / 技能名 / 为什么入选这一档，然后才能销账 K-17。
 
     ㈣ **已完成 vs 未完成**
