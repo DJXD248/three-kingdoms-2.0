@@ -339,7 +339,13 @@ export function judgeSkillEffect(
   if (converted === null) return 'NO_RUNTIME_PAYLOAD';
   if ('reason' in converted) return converted.reason;
 
-  if (!triggerConfig?.type) return 'NO_TRIGGER';
+  if (!triggerConfig?.type) {
+    // 支付代价（弃X使Y）：纯 DISCARD 代价即使没有触发时机，也视为“已结算、仅代价”，
+    // 不再按 NO_TRIGGER 整条跳过——框架先立住这条判据；5 枚 K-10 卡保持零 runtime、
+    // 待触发时机补齐后再落主效果（见 generals.ts K-10 段注释）。
+    if (converted.type === 'DISCARD') return undefined;
+    return 'NO_TRIGGER';
+  }
   const mapped = SUPPORTED_TRIGGER_MAP[triggerConfig.type];
   if (!mapped) return 'TRIGGER_UNSUPPORTED';
 

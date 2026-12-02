@@ -131,17 +131,19 @@ describe('K-10 · 档 D：五枚卡面话逐字落地 + 欠账点名（2.9.34）
     }
   });
 
-  it('今天的诚实前提被钉住：解析器读出的那 1 块是代价（DISCARD）且没有触发时机', () => {
-    // 这条不是"夸引擎"，是把"为什么不落那块"的证据钉在测试里：
-    // 一旦引擎建好「支付代价（弃X使Y）」这一形态、解析器开始给出 trigger，
-    // 这条会红⇒提醒重审"能不能把效果也一起落下来"，而不是让它悄悄变味。
+  it('今天的诚实前提被钉住：解析器读出的那 1 块是代价（DISCARD）且没有触发时机；引擎已立“支付代价”判据（纯 DISCARD 不再 NO_TRIGGER），5 张卡仍零 runtime（不填 effects），等触发时机补齐后再落主效果', () => {
+    // 反向证人：把“为什么不落那块代价”的证据钉在测试里。
+    // 一旦解析器开始给这块 DISCARD 补上触发时机（block.trigger 有值），且引擎把
+    // 「支付代价（弃X使Y）」的主效果也落下来，这条就该重审“能不能把效果也一起落”。
+    // 纯 DISCARD 代价已被编译器判据认可（不再 NO_TRIGGER），不再放进「还没写」的 notices；
+    // 欠账点名由 pendingSegments 负责，不重复在这里。
     for (const r of K10_WRITTEN) {
       const draft = parseSkillText(r.text);
       expect(draft.effects.length, `${r.name} 今天一块都读不进了⇒口径变了`).toBe(1);
       const block = draft.effects[0];
       expect(block.runtime?.type, `${r.name} 读进的不再是弃牌代价了`).toBe('DISCARD');
       expect(block.trigger, `${r.name} 读进的这块忽然带上了触发时机⇒「弃X使Y」形态可能已建成`).toBeUndefined();
-      expect(draft.notices.some(n => n.reason.includes('还没写'))).toBe(true);
+      expect(draft.notices.some(n => n.reason.includes('还没写'))).toBe(false);
     }
   });
 
