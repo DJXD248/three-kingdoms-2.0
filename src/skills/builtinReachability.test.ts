@@ -387,23 +387,24 @@ const ENTRIES = allCompiledEntries();
 const NON_EVENT_IDS = ['shu_002:武圣:e1', 'wei_022:单骑:chain', 'wei_022:武圣:e1'];
 const FEED_ENTRIES = ENTRIES.filter(e => !NON_EVENT_IDS.includes(e.def.id));
 
-describe('2.5.4 逐技能强制触发可达性专项（40/40 定义全谱）', () => {
-  it('账本钉：43 条 runtime 定义 / 600 条诚实跳过，触发类别覆盖 8+onTurnEnd 全谱', () => {
-    expect(ENTRIES).toHaveLength(43);
-    // v2.9.6 内容刀现场量的：43＝40＋武圣两枚（蜀／魏各一，passive）＋单骑一枚（链式）。
+describe('2.5.4 逐技能强制触发可达性专项（24/24 定义全谱）', () => {
+  it('账本钉：27 条 runtime 定义 / 630 条诚实跳过，触发类别覆盖现存全谱', () => {
+    expect(ENTRIES).toHaveLength(27);
+    // 2026-12-11 晋势力对齐 OL：清掉 16 枚带真效果的晋将技能后，全库定义 43→27。
     const allIds = ENTRIES.map(e => e.def.id);
     for (const id of NON_EVENT_IDS) {
       expect(allIds, `豁免名单里的 ${id} 在库里找不到＝假账`).toContain(id);
     }
-    expect(FEED_ENTRIES).toHaveLength(40);
+    expect(FEED_ENTRIES).toHaveLength(24);
     let skipped = 0;
     for (const g of allGenerals) skipped += compileGeneralSkills(g).skipped.length;
-    // 600＝128＋472（读法㈁ 从转换表带入的那 472 枚技能全是"只有文字、没有载荷"⇒一枚不响，逐条记成诚实跳过）。
-    expect(skipped).toBe(600);
+    // 630＝598（上一刀）＋32（本刀新补的官方空壳技能，只带文字、一枚不响）。
+    expect(skipped).toBe(630);
     const triggers = new Set(FEED_ENTRIES.map(e => `${e.def.trigger}${e.def.damageTypeFilter ? `:${e.def.damageTypeFilter}` : ''}`));
+    // onDeploy 随英慧/拓略/奋勇被清而消失；其余类别仍在。
     expect([...triggers].sort()).toEqual([
       'onBecomingTarget', 'onCardLost', 'onDamageDealt:attack', 'onDamageTaken',
-      'onDamageTaken:attack', 'onDamageTaken:skill', 'onDeath', 'onDeploy', 'onKill',
+      'onDamageTaken:attack', 'onDamageTaken:skill', 'onDeath', 'onKill',
       'onTurnEnd', 'onTurnStart',
     ]);
   });
@@ -445,9 +446,10 @@ describe('2.5.4 逐技能强制触发可达性专项（40/40 定义全谱）', (
     expect(byTrigger.size).toBeGreaterThanOrEqual(9);
   });
 
-  it('回合结束六条：候选在列且激活后 SKILL_ACTIVATED 与效果事件同现', () => {
+  it('回合结束四条：候选在列且激活后 SKILL_ACTIVATED 与效果事件同现', () => {
+    // 2026-12-11 晋势力对齐 OL：颂威/垦荒随王元姬/羊祜技能被清而消失，onTurnEnd 6→4。
     const turnEnd = FEED_ENTRIES.filter(e => e.def.trigger === 'onTurnEnd');
-    expect(turnEnd).toHaveLength(6);
+    expect(turnEnd).toHaveLength(4);
     for (const entry of turnEnd) {
       const idx = FEED_ENTRIES.indexOf(entry);
       const { events, scenarioId } = forceTrigger(entry, idx);

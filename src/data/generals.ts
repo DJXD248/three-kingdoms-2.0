@@ -762,33 +762,6 @@ const SK_BUYI: Skill = {
     runtime: { type: 'HEAL', value: 1, target: 'SELF' },
   }],
 };
-const SK_SIDI: Skill = {
-  name: '司敌',
-  description: '识破术法：受到技能伤害后，摸一张牌。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDamageTaken', damageSubType: 'skillDamage' },
-    runtime: { type: 'DRAW_CARD', value: 1, target: 'SELF' },
-  }],
-};
-const SK_WEIWO: Skill = {
-  name: '帷幄',
-  description: '运筹帷幄：回合开始时，获得1点护甲。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onTurnStart', turnSubType: 'selfTurn' },
-    runtime: { type: 'GAIN_ARMOR', value: 1, target: 'SELF' },
-  }],
-};
-const SK_HUIYAN: Skill = {
-  name: '慧眼',
-  description: '鉴人于微：造成攻击伤害后，摸一张牌。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDamageDealt', damageSubType: 'attackDamage' },
-    runtime: { type: 'DRAW_CARD', value: 1, target: 'SELF' },
-  }],
-};
 const SK_TUNTIAN_JIN: Skill = {
   name: '屯田',
   description: '回合结束时，可摸两张牌。',
@@ -796,33 +769,6 @@ const SK_TUNTIAN_JIN: Skill = {
     id: 'e1',
     trigger: { type: 'onTurnEnd', turnSubType: 'selfTurn' },
     runtime: { type: 'DRAW_CARD', value: 2, target: 'SELF' },
-  }],
-};
-const SK_YINGHUI: Skill = {
-  name: '英慧',
-  description: '识鉴英才：登场时，摸两张牌。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDeploy' },
-    runtime: { type: 'DRAW_CARD', value: 2, target: 'SELF' },
-  }],
-};
-const SK_SONGWEI: Skill = {
-  name: '颂威',
-  description: '母仪劝勉：回合结束时，可摸一张牌。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onTurnEnd', turnSubType: 'selfTurn' },
-    runtime: { type: 'DRAW_CARD', value: 1, target: 'SELF' },
-  }],
-};
-const SK_TUOLUE: Skill = {
-  name: '拓略',
-  description: '开疆立垒：登场时，获得2点护甲。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDeploy' },
-    runtime: { type: 'GAIN_ARMOR', value: 2, target: 'SELF' },
   }],
 };
 const SK_POZHU: Skill = {
@@ -834,101 +780,6 @@ const SK_POZHU: Skill = {
     runtime: { type: 'DRAW_CARD', value: 2, target: 'SELF' },
   }],
 };
-const SK_QINGDE: Skill = {
-  name: '清德',
-  description: '德信怀人：回合开始时，回复1点体力。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onTurnStart', turnSubType: 'selfTurn' },
-    runtime: { type: 'HEAL', value: 1, target: 'SELF' },
-  }],
-};
-const SK_KENHUANG: Skill = {
-  name: '垦荒',
-  description: '积谷边备：回合结束时，可获得1点护甲。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onTurnEnd', turnSubType: 'selfTurn' },
-    runtime: { type: 'GAIN_ARMOR', value: 1, target: 'SELF' },
-  }],
-};
-const SK_FENWEI: Skill = {
-  name: '奋威',
-  description: '威震追亡：造成攻击伤害后，对受击目标追加1点技能伤害。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDamageDealt', damageSubType: 'attackDamage' },
-    runtime: { type: 'DAMAGE', value: 1, target: 'TARGET' },
-  }],
-};
-const SK_LINZHEN: Skill = {
-  name: '临阵',
-  description: '身先士卒：受到攻击伤害后，获得1点护甲。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDamageTaken', damageSubType: 'attackDamage' },
-    runtime: { type: 'GAIN_ARMOR', value: 1, target: 'SELF' },
-  }],
-};
-/** v2.9.3 改名刀：原名「单骑」＝我（内容时代施工方）给晋国自建将配的初定义名，
- *  用户 2026-10-08 裁「三国杀所有武将中，晋国势力的文鸯都没有单骑这个技能，所以这个
- *  不算是我的官方……你可以把这个晋文鸯的单骑改另一个技能名」⇒ 只换名字，
- *  描述语义与效果载荷一字未动。旧名腾出来给他的觉醒技（魏关羽「单骑」）。 */
-const SK_TONGMING: Skill = {
-  name: '同命',
-  description: '挑枪同命：被击杀时，对击杀者造成1点技能伤害。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDeath' },
-    runtime: { type: 'DAMAGE', value: 1, target: 'ATTACKER' },
-  }],
-};
-const SK_FENGYONG: Skill = {
-  name: '奋勇',
-  description: '敢战先登：登场时，摸一张牌。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDeploy' },
-    runtime: { type: 'DRAW_CARD', value: 1, target: 'SELF' },
-  }],
-};
-const SK_LUSHA: Skill = {
-  name: '戮杀',
-  description: '酷烈自养：击杀后，回复1点体力。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onKill' },
-    runtime: { type: 'HEAL', value: 1, target: 'SELF' },
-  }],
-};
-const SK_BINGTUN: Skill = {
-  name: '并吞',
-  description: '混一六合：击杀后，获得2点护甲。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onKill' },
-    runtime: { type: 'GAIN_ARMOR', value: 2, target: 'SELF' },
-  }],
-};
-const SK_FENGSHANG: Skill = {
-  name: '封赏',
-  description: '开国行赏：回合开始时，摸一张牌。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onTurnStart', turnSubType: 'selfTurn' },
-    runtime: { type: 'DRAW_CARD', value: 1, target: 'SELF' },
-  }],
-};
-const SK_SIJIE: Skill = {
-  name: '死节',
-  description: '殉城烈怒：被击杀时，对击杀者造成2点技能伤害。',
-  effects: [{
-    id: 'e1',
-    trigger: { type: 'onDeath' },
-    runtime: { type: 'DAMAGE', value: 2, target: 'ATTACKER' },
-  }],
-};
-
 /**
  * 2.5.0 batch three (v2.4.0 §G tier-2 via the DISCARD primitive): the first
  * built-in skills that discard cards. Semantics are this project's first
@@ -1042,9 +893,9 @@ const weiGenerals: General[] = [
   createGeneral('wei_004', '张辽', '魏', 4, [{ name: '突袭', description: '攻击时摸对方玩家1张手牌（如为武将牌则弃之），攻击造成的伤害可随意分配给同一区域的任意名角色' }]),
   createGeneral('wei_005', '许褚', '魏', 4, [{ name: '裸衣', description: '回合限1次，增加1点近战攻击力，受到的伤害+1。获得：锁定技：你不能获得护甲。' }]),
   createGeneral('wei_006', '郭嘉', '魏', 3, [{ name: '天妒', description: '如有判定牌进入弃牌堆，你可以流失1点体力选择使己方玩家获得之' }, { name: '遗计', description: '死亡时，使己方一名角色回复2点体力，一名其他角色失去2点体力' }]),
-  createGeneral('wei_007', '甄姬', '魏', 3, ['倾国', { name: '洛神', description: '当你被攻击时候，可以弃置1张手牌使伤害-1，或弃置2张手牌回避此伤害' }]),
+  createGeneral('wei_007', '甄姬', '魏', 3, [{ name: '倾国', description: '锁定技，当其他角色技能判定后，若其判定牌为黑色，则你回复1点体力。' }, { name: '洛神', description: '当你被攻击时候，可以弃置1张手牌使伤害-1，或弃置2张手牌回避此伤害' }]),
   createGeneral('wei_008', '夏侯渊', '魏', 4, [{ name: '神速', description: '回合各限1次，1、你可以放弃攻击，额外进行一次移动或向后撤退1格区域。2、远程伤害+1，回合结束时体力值流失至2点，体力值低于或等于2点则不流失。' }]),
-  createGeneral('wei_009', '张郃', '魏', 4, ['巧变']),
+  createGeneral('wei_009', '张郃', '魏', 4, [{ name: '巧变', description: '回合限1次，弃1张牌选择：1、交换你和近战区域内一名角色的位置，2、移动场上一名角色的所有护甲到一名其他角色上。' }]),
   createGeneral('wei_010', '徐晃', '魏', 4, [{ name: '断粮', description: '除友方外，所有角色在非营地区域补给回复量-1' }]),
   createGeneral('wei_011', '曹仁', '魏', 4, [{ name: '据守', description: '回合结束时，若你体力值为场上角色最低之一，回复1体力' }]),
   createGeneral('wei_012', '典韦', '魏', 4, [SK_QIANGXI]),
@@ -1054,7 +905,7 @@ const weiGenerals: General[] = [
   createGeneral('wei_016', '钟会', '魏', 4, [{ name: '权计', description: '受到伤害后，你移出场外（调离）直到己方下个回合开始，对伤害来源造成1点伤害' }, { name: '自立', description: '锁定技，当你加入场上（回归）时，对同一区域内的其他角色造成1点伤害' }]),
   createGeneral('wei_017', '王异', '魏', 3, [{ name: '贞烈', description: '锁定技，当你成为其他角色技能或攻击目标时，你可以弃置1张手牌并失去1点体力令其无效' }, { name: '秘计', description: '死亡时，使己方一名角色近战攻击力+1' }]),
   createGeneral('wei_018', '荀攸', '魏', 3, [SK_QICE, { name: '智愚', description: '己方角色受到攻击伤害后，若己方玩家没有手牌则摸1张牌' }]),
-  createGeneral('wei_019', '李典', '魏', 4, ['恂恂', { name: '忘隙', description: '限定技，使你和一名其他角色还原' }]),
+  createGeneral('wei_019', '李典', '魏', 4, [{ name: '恂恂', description: '锁定技，己方玩家可以随时观看卡牌池上的1张牌。' }, { name: '忘隙', description: '限定技，使你和一名其他角色还原' }]),
   createGeneral('wei_020', '满宠', '魏', 3, [{ name: '峻刑', description: '放置时，对所有受伤角色造成1点伤害' }, { name: '御策', description: '你受到已受伤的角色攻击后，回复1点体力' }]),
   createGeneral('wei_021', '张春华', '魏', 3, [{ name: '绝情', description: '锁定技，你的远程伤害-1，你的攻击不造成伤害，改为目标流失与攻击力相同的体力' }, { name: '伤逝', description: '死亡时，使1名其他角色流失1点体力' }]),
   // v2.9.6 内容刀＝用户 2026-10-08 认定的官方将（原文「关羽 魏势力 体力4 近战2远程1
@@ -1073,8 +924,8 @@ const shuGenerals: General[] = [
   // 语义仍取参考文件里这张蜀关羽卡，文本一格未改；变的是它从此真的会响。
   createGeneral('shu_002', '关羽', '蜀', 4, [SK_WUSHENG]),
   createGeneral('shu_003', '张飞', '蜀', 4, [{ name: '咆哮', description: '回合限1次，你攻击击杀其他角色后，本回合可以额外进行一次攻击' }]),
-  createGeneral('shu_004', '诸葛亮', '蜀', 3, [{ name: '观星', description: '回合限2次，可以观看一名其他玩家的手牌' }, '空城']),
-  createGeneral('shu_005', '赵云', '蜀', 4, ['龙胆', { name: '涯角', description: '你成为攻击目标时，可以弃2张手牌回避此伤害。若以此法弃置的手牌：花色相同，则你回复1点体力；花色不同，则你对进攻角色造成1点伤害。' }]),
+  createGeneral('shu_004', '诸葛亮', '蜀', 3, [{ name: '观星', description: '回合限2次，可以观看一名其他玩家的手牌' }, { name: '空城', description: '锁定技，同一区域不存在其他角色，则你受到的近战、远程伤害-1。' }]),
+  createGeneral('shu_005', '赵云', '蜀', 4, [{ name: '龙胆', description: '回合限1次，你可以选择其中一项执行：1、本回合放弃攻击，回复1点体力；2、失去1点体力，本回合可以额外进行一次攻击。' }, { name: '涯角', description: '你成为攻击目标时，可以弃2张手牌回避此伤害。若以此法弃置的手牌：花色相同，则你回复1点体力；花色不同，则你对进攻角色造成1点伤害。' }]),
   createGeneral('shu_006', '马超', '蜀', 4, [{ name: '马术', description: '你每回合可以额外进行一次移动' }, { name: '铁骑', description: '你近战攻击的角色本回合非锁定技失效' }]),
   createGeneral('shu_007', '黄月英', '蜀', 3, [{ name: '集智', description: '放置时，己方玩家抽1张武将牌' }, { name: '奇才', description: '回合限1次，你可以弃置1张武将牌，摸1张牌' }]),
   createGeneral('shu_008', '黄忠', '蜀', 4, [{ name: '烈弓', description: '锁定技，生命上限为1，近战伤害-1，远程伤害+2' }]),
@@ -1088,7 +939,7 @@ const shuGenerals: General[] = [
   createGeneral('shu_016', '关兴张苞', '蜀', 4, ['父魂']),
   createGeneral('shu_017', '刘封', '蜀', 4, [{ name: '陷嗣', description: '回合结束，若你回合内没有进行过攻击，流失1点体力，同一区域内的其他角色进行攻击后，你可以对其攻击目标也进行一次攻击。' }]),
   createGeneral('shu_018', '关平', '蜀', 4, [SK_LONGYIN]),
-  createGeneral('shu_019', '廖化', '蜀', 4, ['当先', SK_FULI]),
+  createGeneral('shu_019', '廖化', '蜀', 4, [{ name: '当先', description: '锁定技，你每回合可以多攻击1次，回合第二次攻击伤害减半（向下取整）。' }, SK_FULI]),
   createGeneral('shu_020', '马良', '蜀', 3, [{ name: '自书', description: '锁定技，你获得的护甲会在回合结束失去' }, '白眉']),
   createGeneral('shu_021', '祝融', '蜀', 4, [{ name: '巨象', description: '若本回合没有进行移动，则回合结束前近战攻击力+1' }, SK_LIEREN]),
   createGeneral('shu_022', '孟获', '蜀', 4, [{ name: '祸首', description: '登场时，可以对任意一个区域内的所有目标造成1点伤害' }, { name: '再起', description: '你进行补给后，所在同一区域的其他角色回复你补给回复量的一半（向下取整）' }]),
@@ -1123,7 +974,7 @@ const wuGenerals: General[] = [
 const qunGenerals: General[] = [
   createGeneral('qun_001', '华佗', '群', 3, [{ name: '急救', description: '其他角色被攻击前，你可以使用2张手牌在攻击开始前给该角色补给1点体力' }, '青囊']),
   createGeneral('qun_002', '吕布', '群', 5, [{ name: '无双', description: '近战伤害+1' }]),
-  createGeneral('qun_003', '貂蝉', '群', 3, [{ name: '离间', description: '回合限1次，弃2手牌使两名其他相邻的角色进行「决斗」，由你选择发起者。' }, '闭月']),
+  createGeneral('qun_003', '貂蝉', '群', 3, [{ name: '离间', description: '回合限1次，弃2手牌使两名其他相邻的角色进行「决斗」，由你选择发起者。' }, { name: '闭月', description: '你的初始远程攻击力-1。死亡时，击杀你的角色可以回复1点体力。' }]),
   createGeneral('qun_004', '董卓', '群', 8, [{ name: '酒池', description: '①移动后本回合所有攻击力-1。②补给回复量+1' }, SK_ROULIN, SK_BENGHUAI]),
   createGeneral('qun_005', '袁绍', '群', 4, [{ name: '乱击', description: '你可以弃置2相同花色（武将牌视为无花色）的手牌，对你近战和远程区域所有目标造成1点伤害' }]),
   createGeneral('qun_006', '颜良文丑', '群', 4, ['双雄']),
@@ -1141,21 +992,26 @@ const qunGenerals: General[] = [
 
 // 晋势力
 const jinGenerals: General[] = [
-  createGeneral('jin_001', '司马懿', '晋', 3, ['巧变', '大权']),
-  createGeneral('jin_002', '司马师', '晋', 3, ['鹰视', '夺嫡']),
-  createGeneral('jin_003', '司马昭', '晋', 4, ['赵染', SK_SIDI]),
-  createGeneral('jin_004', '贾充', '晋', 3, [SK_WEIWO, '矫诏']),
-  createGeneral('jin_005', '张春华', '晋', 3, [SK_HUIYAN, '秘置']),
+  // 2026-12-11 用户裁定：晋势力技能原型对齐三国杀官方（OL 口径）。
+  // 原挂的「鹰视/夺嫡/赵染/司敌/帷幄/矫诏/慧眼/秘置/英慧/颂威/拓略/清德/垦荒/
+  // 奋威/临阵/同命/奋勇/乱政/戮杀/并吞/封赏/举兵/死节」经核对为挂错人或官方查无，
+  // 一律清掉、换成该将 OL 官方技能名（空壳：只显示名字，暂无可结算效果）。
+  // 杜预「破竹」是官方一致且带真效果的技能，保留；钟会、邓艾本就正确，未动。
+  createGeneral('jin_001', '司马懿', '晋', 3, ['不臣', '鹰视', '雄志', '权变']),
+  createGeneral('jin_002', '司马师', '晋', 3, ['韬隐', '夷灭', '睿略', '泰然']),
+  createGeneral('jin_003', '司马昭', '晋', 4, ['推弑', '筹伐', '昭然', '成务']),
+  createGeneral('jin_004', '贾充', '晋', 3, ['凶竖', '奸回']),
+  createGeneral('jin_005', '张春华', '晋', 3, ['慧识', '清冷', '宣穆']),
   createGeneral('jin_006', '钟会', '晋', 4, [{ name: '权计', description: '受到伤害后，你移出场外（调离）直到己方下个回合开始，对伤害来源造成1点伤害' }, { name: '自立', description: '锁定技，当你加入场上（回归）时，对同一区域内的其他角色造成1点伤害' }]),
   createGeneral('jin_007', '邓艾', '晋', 4, [SK_TUNTIAN_JIN, { name: '凿险', description: '限定技，你可以对一名其他角色造成1点伤害，若其在营地区域则造成3点伤害' }]),
-  createGeneral('jin_008', '王元姬', '晋', 3, [SK_YINGHUI, SK_SONGWEI]),
-  createGeneral('jin_009', '杜预', '晋', 4, [SK_TUOLUE, SK_POZHU]),
-  createGeneral('jin_010', '羊祜', '晋', 3, [SK_QINGDE, SK_KENHUANG]),
-  createGeneral('jin_011', '乐綝', '晋', 4, [SK_FENWEI, SK_LINZHEN]),
-  createGeneral('jin_012', '文鸯', '晋', 4, [SK_TONGMING, SK_FENGYONG]),
-  createGeneral('jin_013', '贾南风', '晋', 3, ['乱政', SK_LUSHA]),
-  createGeneral('jin_014', '司马炎', '晋', 4, [SK_BINGTUN, SK_FENGSHANG]),
-  createGeneral('jin_015', '诸葛诞', '晋', 4, ['举兵', SK_SIJIE]),
+  createGeneral('jin_008', '王元姬', '晋', 3, ['识人', '宴戏']),
+  createGeneral('jin_009', '杜预', '晋', 4, [SK_POZHU, '三陈', '昭讨']),
+  createGeneral('jin_010', '羊祜', '晋', 3, ['怀远', '崇信', '德彰']),
+  createGeneral('jin_011', '乐綝', '晋', 4, ['袭爵']),
+  createGeneral('jin_012', '文鸯', '晋', 4, ['膂力', '仇决', '背水', '清剿']),
+  createGeneral('jin_013', '贾南风', '晋', 3, ['擅政', '凶暴', '烈妒']),
+  createGeneral('jin_014', '司马炎', '晋', 4, ['举棋', '封土', '泰始']),
+  createGeneral('jin_015', '诸葛诞', '晋', 4, ['功獒', '举义', '崩坏', '威重']),
 ];
 
 export const allGenerals: General[] = [

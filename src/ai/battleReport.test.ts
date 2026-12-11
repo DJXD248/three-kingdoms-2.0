@@ -150,12 +150,11 @@ describe('battleReport', () => {
 describe('skill trigger report (2.4.3, keyed per-general since 2.7.0)', () => {
   it('configuredSkillRows covers exactly the runtime-bearing built-in skills', () => {
     const rows = configuredSkillRows();
-    // 批一 9 + 批二 21 + 批三 2 + v2.5.2 onDeploy 转正 3 + v2.6.0 EQUIP_STRIP 2 + v2.6.2 连营/枭姬 2（苦肉双效果仍是一行）
-    // ＋ v2.9.6 内容刀 3（蜀·武圣、魏·武圣、魏·单骑）＝42
-    expect(rows).toHaveLength(42);
+    // 2026-12-11 晋势力对齐 OL：清掉 16 枚带真效果的晋将技能后，入局技能行 42→26。
+    expect(rows).toHaveLength(26);
     const keys = rows.map(r => r.key);
-    // join key = 模板id:技能名 → 屯田（魏/晋邓艾同名）不再共行 = 42 个唯一键
-    expect(new Set(keys).size).toBe(42);
+    // join key = 模板id:技能名；屯田（魏/晋邓艾同名）不共行 = 26 个唯一键
+    expect(new Set(keys).size).toBe(26);
     expect(keys.filter(k => k.endsWith(':屯田'))).toHaveLength(2);
     // 「关羽」这个名字现在有两张官方卡（蜀/魏），同名技能也各占一行⇒按将领 id 逐字钉
     expect(keys).toContain('shu_002:武圣');

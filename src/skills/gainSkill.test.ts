@@ -97,7 +97,8 @@ function handOf(state: EngineState, playerId: number): number {
  *
  * 第三趟同样不是冗余：新技能是在第一趟中途才长上去的，而被拿的那一枚必须自己站在
  * 事件面上才可能被听见——`onTurnEnd` 那一族**故意不在事件面上**（`skillCompiler.ts:84-88`：
- * 只走 ACTIVATE_SKILL 手动路，防二次发动），所以这里用 `封赏`（回合开始时摸一张）。
+ * 只走 ACTIVATE_SKILL 手动路，防二次发动），所以这里用「回合开始时摸一张」型的技能
+ * （原用 `封赏`，2026-12-11 该技能随晋势力对齐 OL 被清，测试内改用注入的自建技能）。
  */
 function playAwaken(gainedName: string) {
   const bearer = makeGeneral('g2', [awaken('觉醒', gainedName)]);
@@ -229,9 +230,17 @@ describe('获得技能 · 真链路（卡面长出一枚，下一次发动才听
   });
 
   it('拿到之后，下一趟自己的回合开始真的按新技能摸一张；没拿到那一半一字不多', () => {
-    const got = playAwaken('封赏');
+    // 2026-12-11：原用「封赏」(回合开始摸1)，但该技能随晋势力对齐 OL 被清掉。
+    // 这里注入一枚测试专用的「回合开始摸1」技能，维持这条钉的原始判据（差值恰为 1）。
+    __setSkillNameRosterForTests([
+      makeGeneral('probe_draw1', [{ name: '测试摸一', effects: [{
+        id: 'e1', trigger: { type: 'onTurnStart' },
+        runtime: { type: 'DRAW_CARD', value: 1, target: 'SELF' },
+      }] }]),
+    ]);
+    const got = playAwaken('测试摸一');
     expect(got.thirdDispatch.some(e => e.type === 'DRAW')).toBe(true);
-    // 封赏＝回合开始时摸一张；对照那跑（名字查不到⇒什么都没拿到）只多出这一张。
+    // 测试摸一＝回合开始时摸一张；对照那跑（名字查不到⇒什么都没拿到）只多出这一张。
     // 对照名用一枚技能表上根本没有的假名（「怒斩」v2.9.6 起是真的了，不再能当"查不到"）。
     const control = playAwaken('查无此技');
     expect(control.skills).toEqual(['觉醒']);

@@ -454,7 +454,7 @@ export const SHEET_GENERALS: General[] = [
     { name: '先略', description: '你可以选择一名其他己方角色移出场外（调离），下个己方回合开始时其加入战场区域', tags: ['限定技'] },
     { name: '造王', description: '你可以使1名角色体力值上限+2，其被击杀时，己方营地流失2点体力', tags: ['限定技'] },
   ]),
-  createGeneral('sheet_wei_053', '羊枯', '魏', 3, [
+  createGeneral('sheet_wei_053', '羊祜', '魏', 3, [
     { name: '德劭', description: '你攻击或受到攻击时，可以使攻击来源玩家和己方玩家一起弃置X张牌（X最多为3）' },
     { name: '明伐', description: '选择一名角色，让其获得“受到己方玩家的角色攻击伤害+1”', tags: ['限定技'] },
   ]),

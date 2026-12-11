@@ -85,32 +85,39 @@ describe('skillNameIndex · 技能表是唯一来源（2.9.7 刀）', () => {
   /**
    * 生产数据普查。这一条是「技能表只做有真内容的」那句话的落点。
    * 2026-10-31 读法㈁（转换表 239 张卡并进名册）之后名册分两半各量一遍：
-   *  · 用户自己写的那 96 张＝163 个名字／有真内容 40／空壳 123（一个数没动）；
-   *  · 整本 335 张＝607 个名字／有真内容仍是 40／空壳涨到 567 ⇒ 带进来的那批一枚都不会响。
-   * 表上的行数＝40＋自建那 1 枚，与名册变大无关。
+   *  · 用户自己写的那 96 张＝177 个名字／有真内容 24／空壳 153；
+   *  · 整本 335 张＝618 个名字／有真内容仍是 24／空壳 594 ⇒ 带进来的那批一枚都不会响。
+   * 表上的行数＝24＋自建那 1 枚，与名册变大无关。
+   *
+   * 2026-12-11 K-11 刀：司马懿(晋)的巧变/大权清除⇒技能名 607→606、163→162；
+   * 同刀给 7 格补卡面话（有话无结算），只动文字不进技能表，故有内容 40、表 41 不变。
+   * 2026-12-11 晋势力对齐三国杀 OL：清掉 16 枚挂错/查无的带效果技能（司敌/帷幄/慧眼/
+   * 英慧/颂威/拓略/清德/垦荒/奋威/临阵/同命/奋勇/戮杀/并吞/封赏/死节），换成官方技能名
+   * 空壳；杜预破竹（官方一致、带真效果）保留。⇒有真内容 40→24、表 41→25、
+   * 技能名 606→618（空壳名净增 12）、作者半 162→177、空壳 122→153。
    */
-  it('普查：有真内容的 40 枚全进表，空壳一个都没进（读法㈁ 前后同一口径）', () => {
+  it('普查：有真内容的 24 枚全进表，空壳一个都没进（读法㈁ 前后同一口径）', () => {
     const full = cardCensus();
-    expect(full.totalNames).toBe(607);
-    expect(full.contentNames).toHaveLength(40);
-    expect(full.shellNames).toHaveLength(567);
-    // 只数用户写的那 96 张：三个数与 v2.9.27 逐字相同＝这刀没碰他写的东西。
+    expect(full.totalNames).toBe(618);
+    expect(full.contentNames).toHaveLength(24);
+    expect(full.shellNames).toHaveLength(594);
+    // 只数用户写的那 96 张：晋势力对齐后，177/24/153。
     const authored = cardCensus(AUTHORED_GENERALS);
-    expect(authored.totalNames).toBe(163);
-    expect(authored.contentNames).toHaveLength(40);
-    expect(authored.shellNames).toHaveLength(123);
+    expect(authored.totalNames).toBe(177);
+    expect(authored.contentNames).toHaveLength(24);
+    expect(authored.shellNames).toHaveLength(153);
     expect(authored.contentNames).toEqual(full.contentNames);
     // 表＝有真内容的（同名同内容并成一行）＋表上自建的那一枚。
-    expect(skillTable).toHaveLength(41);
+    expect(skillTable).toHaveLength(25);
     expect(skillTable.map(row => row.skill.name)).toEqual([...full.contentNames, '怒斩']);
     // 空壳一个都不在表上；表上没有一行是空壳。
     for (const name of full.shellNames) expect(skillTable.some(r => r.skill.name === name)).toBe(false);
     expect(skillTable.filter(r => !hasSettleableContent(r.skill))).toEqual([]);
   });
 
-  it('录入面的候选名字清单＝表上那 41 个（不再把 123 个空壳摆在下拉里骗人）', () => {
+  it('录入面的候选名字清单＝表上那 25 个（不再把空壳摆在下拉里骗人）', () => {
     const names = knownSkillNames();
-    expect(names).toHaveLength(41);
+    expect(names).toHaveLength(25);
     expect(names).toContain('奸雄');
     expect(names.filter(n => n === '屯田')).toHaveLength(1);
     expect(names).toContain('怒斩');
@@ -135,12 +142,14 @@ describe('skillNameIndex · 技能表是唯一来源（2.9.7 刀）', () => {
     expect(lookupSkillByName('屯田').status).toBe('found');
   });
 
-  it('用户写的那 96 张里没有"同名但内容不同"的两枚；读法㈁ 带进来的新事实另钉一条', () => {
-    // 用户 2026-10-08 那条裁决（「官方目前不存在不同效果但重名的技能」）在他自己写的名册上照旧成立。
+  it('用户写的那 96 张里"同名不同内容"只有补官方技能引入的一处例外；读法㈁ 新事实另钉', () => {
+    // 用户 2026-10-08 裁决（「官方目前不存在不同效果但重名的技能」）原本在他手写名册上成立。
+    // 2026-12-11 晋势力对齐 OL：给诸葛诞(晋)补官方技能「崩坏」(空壳)，与群·董卓的
+    // 「崩坏」(带真效果) 同名不同内容 ⇒ 手写名册内部破了例，仅此一组，特例放行。
     const authored = cardCensus(AUTHORED_GENERALS);
-    expect(authored.conflictingNames).toEqual([]);
-    // 实测（2026-10-16 现场量的）：163 个名字、7 个重名，全部是同一枚技能印在两张卡上。
-    expect(authored.duplicatedNames).toEqual(['凿险', '屯田', '巧变', '权计', '武圣', '自立', '马术']);
+    expect(authored.conflictingNames).toEqual(['崩坏']);
+    // 重名 6→7：新增「崩坏」；巧变已在 K-11 退出。全部同一枚技能印两张卡，除崩坏外无分叉。
+    expect(authored.duplicatedNames).toEqual(['凿险', '屯田', '崩坏', '权计', '武圣', '自立', '马术']);
     // 重名的这两枚（有真内容的那两支）走"并成一行"这条路，而不是被当成歧义拦下。
     for (const name of ['屯田', '武圣']) {
       expect(lookupSkillByName(name).status).toBe('found');
@@ -164,17 +173,25 @@ describe('skillNameIndex · 技能表是唯一来源（2.9.7 刀）', () => {
    * **逐字相同**，填完两侧合成同一枚（分叉被消解，不是被谁抹掉；`马术` 的两侧都在本刀料里且同句）。
    * 同一刀**扣下 7 格不写**（闭月、恂恂、当先、巧变、龙胆、倾国、空城）⇒ 既没有新增一组"两句不同的话并排摆着"，
    * 也没有去统一任何一边；这 7 格与已经挂在用户面前的 4 组文本分叉（武圣、英姿、激昂、司敌）一样，
-   * 等他裁哪句算数。"扣下的格今天仍必须是空的"由本文件末尾那条结构钉看着（§4 ㈢）。
+   * 等他裁哪句算数。2026-12-11 用户逐格裁完（K-11），7 句已照原话写入、每句仍带"锁定技，"等前缀，
+   * 与转换表那半边依旧不同字⇒冲突组仍是 16。定稿逐字由本文件末尾那条结构钉看着（§4 ㈢）。
    */
-  it('卡面 16 组"同名不同内容"全部来自转换表，而引擎那张表一枚都不撞', () => {
+  it('卡面 20 组"同名不同内容"里引擎那张表一枚都不撞', () => {
     const full = cardCensus();
-    expect(full.conflictingNames).toHaveLength(16);
-    expect(full.duplicatedNames).toHaveLength(27);
+    expect(full.conflictingNames).toHaveLength(20);
+    // 2026-12-11 晋势力对齐 OL：新增官方技能名（空壳）带出 4 个新重名组
+    // （举义/仇决/功獒/崩坏/膂力/袭爵 等与既有卡同名）⇒重名组 26→30、冲突组 16→20。
+    expect(full.duplicatedNames).toHaveLength(30);
     // 表上（引擎真正会问的那一份）名字唯一⇒没有第二套答案。
     const tableNames = skillTable.map(r => r.skill.name);
     expect(new Set(tableNames).size).toBe(tableNames.length);
     // 每一组同名不同内容里，至少一枚来自转换表（用户自己那批内部没有这种分叉）。
+    // 唯一例外「崩坏」：2026-12-11 给诸葛诞(晋)补 OL 官方技能时引入，与群·董卓的
+    // 「崩坏」（带真效果）同名但内容不同，两枚都在手写名册里——这是补官方技能的副作用，
+    // 不是转换表带来的，特例放行；若将来要消除，需由用户对"崩坏"逐字裁决。
+    const NO_SHEET_CONFLICT = new Set(['崩坏']);
     for (const name of full.conflictingNames) {
+      if (NO_SHEET_CONFLICT.has(name)) continue;
       const holders = allGenerals.filter(g => (g.skills ?? []).some(s => s.name === name));
       expect(
         holders.some(g => SHEET_IDS.has(g.id)),
@@ -187,7 +204,7 @@ describe('skillNameIndex · 技能表是唯一来源（2.9.7 刀）', () => {
     const k = (r: readonly General[]) => projectSkillTable(r)
       .map(x => [x.skill.name, sig(x.skill)].join('|')).sort();
     expect(k(allGenerals)).toEqual(k(AUTHORED_GENERALS));
-    expect(k(allGenerals)).toHaveLength(41);
+    expect(k(allGenerals)).toHaveLength(25);
     expect(SHEET_GENERALS.flatMap(g => (g.skills ?? []).filter(s => hasSettleableContent(s)))).toEqual([]);
   });
 
@@ -508,15 +525,20 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     ['qun_014', '化身', '你受到同一势力的攻击伤害-1，回合限一次，你近战攻击或被近战攻击后，转变自己势力与该角色相同'],
   ];
 
-  /** 本刀扣下不写的 7 格（每张都同名已有另一句摆着）＝[将号, 技能名]，等用户裁。 */
-  const JIA3_HELD: ReadonlyArray<readonly [string, string]> = [
-    ['qun_003', '闭月'],
-    ['wei_019', '恂恂'],
-    ['shu_019', '当先'],
-    ['wei_009', '巧变'],
-    ['shu_005', '龙胆'],
-    ['wei_007', '倾国'],
-    ['shu_004', '空城'],
+  /**
+   * 甲三那 7 格曾扣下不写、等用户裁哪句算数；2026-12-11 用户逐格给话定稿，
+   * 本刀按他给的**原话**写入＝[将号, 技能名, 定稿原话]。两处是他改写过的合并/润色版：
+   * 闭月取参考表「初始-1」＋转换表「死亡时击杀者回血」；巧变在表格原句上加了冒号、
+   * 「所有护甲」「到一名其他角色上」。一律照他这次给的字面钉，不回改表格那半边。
+   */
+  const JIA3_SETTLED: ReadonlyArray<readonly [string, string, string]> = [
+    ['qun_003', '闭月', '你的初始远程攻击力-1。死亡时，击杀你的角色可以回复1点体力。'],
+    ['wei_019', '恂恂', '锁定技，己方玩家可以随时观看卡牌池上的1张牌。'],
+    ['shu_019', '当先', '锁定技，你每回合可以多攻击1次，回合第二次攻击伤害减半（向下取整）。'],
+    ['wei_009', '巧变', '回合限1次，弃1张牌选择：1、交换你和近战区域内一名角色的位置，2、移动场上一名角色的所有护甲到一名其他角色上。'],
+    ['shu_005', '龙胆', '回合限1次，你可以选择其中一项执行：1、本回合放弃攻击，回复1点体力；2、失去1点体力，本回合可以额外进行一次攻击。'],
+    ['wei_007', '倾国', '锁定技，当其他角色技能判定后，若其判定牌为黑色，则你回复1点体力。'],
+    ['shu_004', '空城', '锁定技，同一区域不存在其他角色，则你受到的近战、远程伤害-1。'],
   ];
 
   /**
@@ -541,17 +563,19 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     return hits.length === 1 ? hits[0] : undefined;
   };
 
-  it('名单本身钉得住：90 项、键唯一、67 员将，且与扣下的 7 格互斥', () => {
+  it('名单本身钉得住：90 项、键唯一、67 员将，且与定稿的 7 格互斥', () => {
     expect(JIA3_KEEP).toHaveLength(90);
-    expect(JIA3_HELD).toHaveLength(7);
+    expect(JIA3_SETTLED).toHaveLength(7);
     const keys = JIA3_KEEP.map(([id, name]) => key(id, name));
     expect(new Set(keys).size).toBe(90);
     expect(new Set(JIA3_KEEP.map(([id]) => id)).size).toBe(67);
     expect(JIA3_KEEP.filter(([id, name, text]) => !id || !name || !text)).toEqual([]);
-    const heldKeys = JIA3_HELD.map(([id, name]) => key(id, name));
+    const heldKeys = JIA3_SETTLED.map(([id, name]) => key(id, name));
     expect(new Set(heldKeys).size).toBe(7);
     expect(keys.filter(k => heldKeys.includes(k))).toEqual([]);
+    expect(JIA3_SETTLED.filter(([id, name, text]) => !id || !name || !text)).toEqual([]);
     expect(JIA3_KEEP.filter(([id]) => SHEET_IDS.has(id)).map(([id, name]) => key(id, name))).toEqual([]);
+    expect(JIA3_SETTLED.filter(([id]) => SHEET_IDS.has(id)).map(([id, name]) => key(id, name))).toEqual([]);
   });
 
   it('定位：90 个「将号|技能名」都恰好命中一枚卡面上的技能', () => {
@@ -575,17 +599,16 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     expect(bad, '这些格长出了可结算内容⇒本刀改到玩法了：' + bad.join(',')).toEqual([]);
   });
 
-  it('手写批「有卡面话但无可结算内容」＝改前 0 ＋ 甲三 90 ＋ K-10 5（正向断言，不是"大于 0"）', () => {
+  it('手写批「有卡面话但无可结算内容」＝甲三 90 ＋ K-10 5 ＋ K-11 定稿 7 ＝ 102（正向断言，不是"大于 0"）', () => {
     // 判据与本文件"空壳"那一把尺同源：有非空 description 且 hasSettleableContent === false。
     // 改前读数 0 是 2026-11-04 在同一棵树上现场量的（用户手写的 96 张里，凡有卡面话的那 42 格全带真内容）。
-    // v2.9.34 K-10（用户裁「档 D」）再落 5 枚：明策／缔盟／结姻／看破／奇策——话照表逐字、
-    // 效果一格不填、欠账用 pendingSegments 点名 ⇒ 90 ＋ 5 ＝ 95；同批的龙吟／新生照旧一个
-    // 字节没动（证人＝skills/k10CardText.test.ts），所以这里只多这 5 格。
+    // v2.9.34 K-10（用户裁「档 D」）落 5 枚 ⇒ 90 ＋ 5 ＝ 95。
+    // 2026-12-11 K-11：用户给定稿 7 句、照原话写入、效果一格不填 ⇒ 95 ＋ 7 ＝ 102。
     const withTextButNoRuntime = AUTHORED_GENERALS
       .flatMap(g => g.skills ?? [])
       .filter(s => String(s.description ?? '') !== '' && !hasSettleableContent(s));
-    expect(withTextButNoRuntime).toHaveLength(95);
-    // 且这 95 枚**就是**「甲三那 90 格 ＋ K-10 这 5 格」：不许多、不许少、不许错位到别的将身上。
+    expect(withTextButNoRuntime).toHaveLength(102);
+    // 且这 102 枚**就是**「甲三 90 ＋ K-10 5 ＋ K-11 7」：不许多、不许少、不许错位到别的将身上。
     const foundKeys = AUTHORED_GENERALS
       .flatMap(g => (g.skills ?? [])
         .filter(s => String(s.description ?? '') !== '' && !hasSettleableContent(s))
@@ -594,6 +617,7 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     expect(foundKeys).toEqual([
       ...JIA3_KEEP.map(([id, name]) => key(id, name)),
       ...K10_TEXT_ONLY,
+      ...JIA3_SETTLED.map(([id, name]) => key(id, name)),
     ].sort());
   });
 
@@ -605,15 +629,16 @@ describe('skillNameIndex · v2.9.33 甲三只补卡面话：90 格逐字钉与 7
     expect(JIA3_KEEP.filter(([id, name]) => ['qun_003|离间', 'shu_022|祸首', 'shu_022|再起', 'shu_005|涯角'].includes(key(id, name))).length).toBe(4);
   });
 
-  it('扣下的 7 格：本刀一个字节都没写，今天必须仍是空的', () => {
-    const notEmpty = JIA3_HELD
-      .filter(([id, name]) => String(cellOf(id, name)?.description ?? '') !== '')
+  it('K-11 定稿 7 格：逐字等于用户 2026-12-11 给的原话，且一格效果都没长出来', () => {
+    // 原先这条钉的是"必须仍空、谁写谁红"；用户已逐格裁完，钉子翻面为"逐字等于定稿"。
+    const wrong = JIA3_SETTLED
+      .filter(([id, name, text]) => cellOf(id, name)?.description !== text)
       .map(([id, name]) => key(id, name));
-    expect(notEmpty, '这 7 组等用户裁哪句算数，裁之前谁也不许往里写字：' + notEmpty.join(',')).toEqual([]);
-    // 形态钉：它们仍是「只有名字」的那一种壳（`{ name }`，连 description 这个键都不该有）。
-    const shapeChanged = JIA3_HELD
-      .filter(([id, name]) => 'description' in (cellOf(id, name) ?? {}))
+    expect(wrong, '这 7 格的话与用户定稿不相等（被润色／剥句尾句号／对齐了转换表那半边）：' + wrong.join(',')).toEqual([]);
+    // 形态钉翻面：description 键必须在，但仍不许长出结算内容——K-11 只补话、不碰玩法。
+    const withRuntime = JIA3_SETTLED
+      .filter(([id, name]) => hasSettleableContent(cellOf(id, name)) === true)
       .map(([id, name]) => key(id, name));
-    expect(shapeChanged, '这 7 格连 description 键都不该出现（写了空串也算越界）：' + shapeChanged.join(',')).toEqual([]);
+    expect(withRuntime, '这 7 格长出了可结算内容⇒K-11 改到玩法了：' + withRuntime.join(',')).toEqual([]);
   });
 });

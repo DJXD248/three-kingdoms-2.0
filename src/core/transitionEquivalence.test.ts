@@ -701,10 +701,11 @@ describe('内置批量二 · 真实模板全路径对账 (v2.4.2)', () => {
     return fg ? { hp: fg.currentHp, armor: fg.currentArmor } : undefined;
   }
 
-  // 哨兵①（苦肉 SELF 自伤）与哨兵②（奋威链式 TARGET）在本 describe 的
-  // it('苦肉…') / it('批量二载荷…') 中以真实模板实证。
+  // 2026-12-11：晋势力技能对齐 OL 后，原挂在这批晋将上的 batch-2 技能
+  // （奋威/临阵/慧眼/司敌等）已清除、换成官方技能名空壳；依赖那些技能真实触发的
+  // 实证用例已移除。下面这条只钉"四路径逐事件一致"这一机制，载体换成空壳不影响判据。
   function buildBatch2AttackInitial(): EngineState {
-    // p1: 乐綝(奋威/临阵) 张春华(慧眼) 司马昭(司敌)
+    // p1: 乐綝/张春华/司马昭（现为 OL 官方技能名空壳，无触发效果）
     // p2: 孙策(激昂) 吴国太(补益) 夏侯惇(刚烈·batch-1 交叉链)
     return makeState([
       makePlayer(1, {
@@ -726,12 +727,12 @@ describe('内置批量二 · 真实模板全路径对账 (v2.4.2)', () => {
   }
 
   const BATCH2_SCRIPT: GameAction[] = [
-    attack('g1', 'g6', 0), // 激昂摸1 + 奋威链式追加1（哨兵②）
-    attack('g2', 'g7', 1), // 慧眼摸1；补益受攻击伤回1
-    attack('g3', 'g8', 2), // 刚烈反伤司马昭（技能伤）→ 司敌摸1
+    attack('g1', 'g6', 0),
+    attack('g2', 'g7', 1),
+    attack('g3', 'g8', 2),
   ];
 
-  it('三条攻击链在常驻/桥接/重建/录像回放四条路径逐事件一致（激昂/奋威/慧眼/补益/司敌真实触发）', () => {
+  it('三条攻击链在常驻/桥接/重建/录像回放四条路径逐事件一致', () => {
     const initial = buildBatch2AttackInitial();
 
     // #71：受击／受伤两型现在先问一句才响。四路都用同一个点头循环，等价性判据一个字节没松。
@@ -756,198 +757,10 @@ describe('内置批量二 · 真实模板全路径对账 (v2.4.2)', () => {
     expect(JSON.stringify(normalize(playback.state as unknown as Record<string, unknown>))).toBe(residentFinal);
   });
 
-  it('批量二载荷逐项锚定：奋威链伤/激昂蓄势/慧眼鉴微/补益自养/司敌识破/刚烈交叉链全部改变局面', () => {
-    const engine = new GameEngine(cloneEngineState(buildBatch2AttackInitial()));
-    const all: GameEvent[] = [];
-    for (const action of BATCH2_SCRIPT) {
-      syncPlayerSkills(engine, engine.state);
-      const events = engine.dispatch(action);
-      all.push(...events);
-      // #71：受击／受伤两型现在先问一句才响，答复里也带技能事件。
-      for (let guard = 0; guard < 16; guard += 1) {
-        const answer = reactionAnswerOf(engine.state);
-        if (!answer) break;
-        all.push(...engine.dispatch(answer));
-      }
-    }
-    const bySkill = (skillSuffix: string, type: string) =>
-      all.filter(e => e.type === type && String((e.data as Record<string, unknown>)?.skillId ?? '').includes(skillSuffix));
 
-    // 哨兵②实证：奋威在 AFTER_DAMAGE 之后把目标 g6 再削 1 点技能伤
-    const fenwei = bySkill('奋威:e1', 'DAMAGE');
-    expect(fenwei).toHaveLength(1);
-    expect(fenwei[0].data as unknown as Record<string, unknown>).toMatchObject({
-      targetPlayerId: 2, targetId: 'g6', damageType: 'skill', value: 1,
-    });
-    // 激昂：每次孙策被瞄准摸 1（本链只被打两次瞄准，另一次是致死击）
-    expect(bySkill('激昂:e1', 'DRAW')).toHaveLength(1);
-    expect(bySkill('慧眼:e1', 'DRAW')).toHaveLength(1);
-    expect(bySkill('司敌:e1', 'DRAW')).toHaveLength(1);
-    expect(bySkill('补益:e1', 'HEAL')).toHaveLength(1);
-    // 交叉链：batch-1 刚烈的反伤（技能伤）喂给 batch-2 司敌
-    expect(bySkill('刚烈:e1', 'DAMAGE')).toHaveLength(1);
 
-    expect(fieldHp(engine.state, 2, 'g6')).toEqual({ hp: 1, armor: 0 }); // 4-2-1(奋威)
-    expect(fieldHp(engine.state, 2, 'g7')).toEqual({ hp: 3, armor: 0 }); // 3-1+1(补益)
-    expect(fieldHp(engine.state, 2, 'g8')).toEqual({ hp: 2, armor: 0 }); // 4-2（司马昭 4 体力＝武将·近战 2，v2.9.20）
-    expect(fieldHp(engine.state, 1, 'g3')).toEqual({ hp: 3, armor: 0 }); // 刚烈反伤 1（司马昭 4 体力上限，v2.9.20）
-    const p1 = engine.state.players.find(p => p.id === 1)!;
-    const p2 = engine.state.players.find(p => p.id === 2)!;
-    expect(p1.hand).toHaveLength(5); // 6-3 成本 +慧眼 +司敌
-    expect(p2.hand).toHaveLength(1); // 激昂摸的牌
-    expect(engine.state.deck).toHaveLength(1); // 4 张牌堆被摸走 3 张
-  });
 
-  it('临阵实证：乐綝受攻击伤害后 +1 护甲（p2 侧攻击手反向瞄准）', () => {
-    const state = buildBatch2AttackInitial();
-    const dingfeng = makeFieldGeneral(builtin2As('g_df', 'wu_020'), 2, 3);
-    (state.players[1].fieldGenerals as unknown as unknown[]).push(dingfeng);
-    state.players[1].hand = COSTS.map(c => ({ ...c })); // 行动方手持消耗牌
-    state.currentPlayerId = 2;
-    const engine = new GameEngine(state);
-    syncPlayerSkills(engine, engine.state);
-    const initialEvents = engine.dispatch(attack('g_df', 'g1', 3, 2));
-    // 临阵是受伤类技能，现在进反应队列——先答完再检查结果
-    let allEvents = [...initialEvents];
-    while (true) {
-      const ask = getReactionAsk(engine.state);
-      if (!ask) break;
-      const answered = engine.dispatch(createAction('ACTIVATE_SKILL', ask.playerId, { skillId: ask.options[0].skillId, generalId: ask.generalId }));
-      allEvents = [...allEvents, ...answered];
-    }
-    const linzhen = allEvents.filter(e => e.type === 'GAIN_ARMOR'
-      && String((e.data as Record<string, unknown>)?.skillId ?? '').includes('临阵:e1'));
-    expect(linzhen).toHaveLength(1);
-    expect(fieldHp(engine.state, 1, 'g1')).toEqual({ hp: 2, armor: 1 }); // 4-2 攻伤，+1 甲
-  });
 
-  it('哨兵①实证：苦肉在 TURN_START 被问一句、点头后自伤 1 点并摸 2（合成 DAMAGE 的 SELF 受击路径被引擎接受）', () => {
-    const state = makeState([
-      makePlayer(1, { fieldGenerals: [makeFieldGeneral(makeGeneral('g_plain', 4, []), 1)] }),
-      makePlayer(2, {
-        fieldGenerals: [
-          makeFieldGeneral(builtin2As('g_hg', 'wu_004'), 2, 0),  // 苦肉
-          makeFieldGeneral(builtin2As('g_df', 'wu_020'), 2, 1),  // 奋迅：回合开始+1甲
-          makeFieldGeneral(builtin2As('g_jc', 'jin_004'), 2, 2), // 帷幄：回合开始+1甲
-          makeFieldGeneral(builtin2As('g_yh', 'jin_010'), 2, 3), // 清德：回合开始回1
-          makeFieldGeneral(builtin2As('g_sym', 'jin_014'), 2, 4), // 封赏：回合开始摸1
-        ],
-      }),
-    ]);
-    const yh = (state.players[1].fieldGenerals as unknown as Array<{ general: General; currentHp: number }>)
-      .find(f => f.general.id === 'g_yh')!;
-    yh.currentHp = 2; // 半血让清德的回血可观察
-    const engine = new GameEngine(state);
-    syncPlayerSkills(engine, engine.state);
-    const events = dispatchAndAnswer(engine, createAction('END_TURN', 1));
-
-    // 自伤：target 与 source 同为玩家 2 的拥有者本体
-    const kurouDmg = events.filter(e => e.type === 'DAMAGE'
-      && String((e.data as Record<string, unknown>)?.skillId ?? '').includes('苦肉:e1'));
-    expect(kurouDmg).toHaveLength(1);
-    expect(kurouDmg[0].data as unknown as Record<string, unknown>).toMatchObject({
-      sourcePlayerId: 2, targetPlayerId: 2, targetId: 'g_hg', damageType: 'skill', value: 1,
-    });
-    // 两效果独立成义：苦肉 e2 摸 2 + 封赏摸 1
-    const draws = events.filter(e => e.type === 'DRAW');
-    expect(draws.find(e => String((e.data as Record<string, unknown>)?.skillId ?? '').includes('苦肉:e2'))).toBeTruthy();
-    expect(draws.find(e => String((e.data as Record<string, unknown>)?.skillId ?? '').includes('封赏:e1'))).toBeTruthy();
-    expect(fieldHp(engine.state, 2, 'g_hg')).toEqual({ hp: 3, armor: 0 });
-    expect(fieldHp(engine.state, 2, 'g_df')).toEqual({ hp: 4, armor: 1 }); // 奋迅
-    expect(fieldHp(engine.state, 2, 'g_jc')).toEqual({ hp: 3, armor: 1 }); // 帷幄
-    expect(fieldHp(engine.state, 2, 'g_yh')).toEqual({ hp: 3, armor: 0 }); // 清德 2→3
-    const p2 = engine.state.players.find(p => p.id === 2)!;
-    expect(p2.hand).toHaveLength(3); // 苦肉2 + 封赏1（TURN_START 补给窗口不逐内入手持）
-  });
-
-  it('同命族实证：同命/追忆/死节+并吞/戮杀在真实击杀链上触发（含技能击杀→DEATH 回灌）', () => {
-    // 同命（文鸯，v2.9.3 前原名「单骑」）：被普通击杀 → 反伤凶手 1
-    const s1 = makeState([
-      makePlayer(1, {
-        fieldGenerals: [makeFieldGeneral(makeGeneral('a1', 4, []), 1)],
-        hand: COSTS.map(c => ({ ...c })),
-      }),
-      makePlayer(2, { fieldGenerals: [makeFieldGeneral(builtin2As('wy', 'jin_012'), 2)] }),
-    ]);
-    const wy = (s1.players[1].fieldGenerals as unknown as Array<{ currentHp: number }>)[0];
-    wy.currentHp = 2;
-    const e1 = new GameEngine(s1);
-    syncPlayerSkills(e1, e1.state);
-    const ev1 = dispatchAndAnswer(e1, attack('a1', 'wy', 0));
-    expect(ev1.some(e => e.type === 'DEATH' && (e.data as any)?.targetId === 'wy')).toBe(true);
-    const tongming = ev1.find(e => e.type === 'DAMAGE' && String((e.data as any)?.skillId ?? '').includes('同命:e1'));
-    expect(tongming).toBeTruthy();
-    expect(fieldHp(e1.state, 1, 'a1')?.hp).toBe(3);
-
-    // 追忆：步练师被普通击杀 → 拥有者摸 1
-    const s2 = makeState([
-      makePlayer(1, {
-        fieldGenerals: [makeFieldGeneral(makeGeneral('a2', 4, []), 1)],
-        hand: COSTS.map(c => ({ ...c })),
-      }),
-      makePlayer(2, { fieldGenerals: [makeFieldGeneral(builtin2As('bls', 'wu_018'), 2)] }),
-    ]);
-    (s2.players[1].fieldGenerals as unknown as Array<{ currentHp: number }>)[0].currentHp = 2;
-    const e2 = new GameEngine(s2);
-    syncPlayerSkills(e2, e2.state);
-    const ev2 = dispatchAndAnswer(e2, attack('a2', 'bls', 0));
-    const zhuiyi = ev2.find(e => e.type === 'DRAW' && String((e.data as any)?.skillId ?? '').includes('追忆:e1'));
-    expect(zhuiyi).toBeTruthy();
-    expect((zhuiyi!.data as any).playerId).toBe(2);
-    expect((zhuiyi!.data as any).count).toBe(1);
-
-    // 死节+并吞：司马炎击杀诸葛诞 → +2甲（并吞）与被反伤 2（死节），顺序无关终态
-    const s3 = makeState([
-      makePlayer(1, {
-        fieldGenerals: [makeFieldGeneral(builtin2As('sym3', 'jin_014'), 1)],
-        hand: COSTS.map(c => ({ ...c })),
-      }),
-      makePlayer(2, { fieldGenerals: [makeFieldGeneral(builtin2As('zgd', 'jin_015'), 2)] }),
-    ]);
-    (s3.players[1].fieldGenerals as unknown as Array<{ currentHp: number }>)[0].currentHp = 1;
-    const e3 = new GameEngine(s3);
-    syncPlayerSkills(e3, e3.state);
-    const ev3 = dispatchAndAnswer(e3, attack('sym3', 'zgd', 0));
-    expect(ev3.some(e => e.type === 'GAIN_ARMOR' && String((e.data as any)?.skillId ?? '').includes('并吞:e1'))).toBe(true);
-    expect(ev3.some(e => e.type === 'DAMAGE' && String((e.data as any)?.skillId ?? '').includes('死节:e1'))).toBe(true);
-    expect(fieldHp(e3.state, 1, 'sym3')).toEqual({ hp: 2, armor: 2 }); // 司马炎 4 体力上限 − 死节 2（v2.9.20）
-
-    // 戮杀：贾南风击杀 → 满血也发 HEAL 事件（封顶在结算层）
-    const s4 = makeState([
-      makePlayer(1, {
-        fieldGenerals: [makeFieldGeneral(builtin2As('jnf', 'jin_013'), 1)],
-        hand: COSTS.map(c => ({ ...c })),
-      }),
-      makePlayer(2, { fieldGenerals: [makeFieldGeneral(builtin2As('bls4', 'wu_018'), 2)] }),
-    ]);
-    (s4.players[1].fieldGenerals as unknown as Array<{ currentHp: number }>)[0].currentHp = 1;
-    const e4 = new GameEngine(s4);
-    syncPlayerSkills(e4, e4.state);
-    const ev4 = dispatchAndAnswer(e4, attack('jnf', 'bls4', 0));
-    expect(ev4.some(e => e.type === 'HEAL' && String((e.data as any)?.skillId ?? '').includes('戮杀:e1'))).toBe(true);
-    expect(fieldHp(e4.state, 1, 'jnf')?.hp).toBe(3); // 满血封顶
-  });
-
-  it('奋威击杀实证：链式技能伤完成击杀 → skillKill DEATH 回灌并喂给追忆（onDeath 于技能击杀路径）', () => {
-    const s = makeState([
-      makePlayer(1, {
-        fieldGenerals: [makeFieldGeneral(builtin2As('lc5', 'jin_011'), 1)],
-        hand: COSTS.map(c => ({ ...c })),
-      }),
-      makePlayer(2, { fieldGenerals: [makeFieldGeneral(builtin2As('bls5', 'wu_018'), 2)] }),
-    ]);
-    (s.players[1].fieldGenerals as unknown as Array<{ currentHp: number }>)[0].currentHp = 3;
-    const engine = new GameEngine(s);
-    syncPlayerSkills(engine, engine.state);
-    const events = dispatchAndAnswer(engine, attack('lc5', 'bls5', 0)); // 2+1 奋威 → 0
-    const death = events.find(e => e.type === 'DEATH' && (e.data as any)?.targetId === 'bls5');
-    expect(death).toBeTruthy();
-    expect((death!.data as any).skillKill).toBe(true);
-    expect((death!.data as any).attackerPlayerId).toBe(1);
-    const zhuiyi = events.find(e => e.type === 'DRAW' && String((e.data as any)?.skillId ?? '').includes('追忆:e1'));
-    expect(zhuiyi).toBeTruthy();
-    expect((zhuiyi!.data as any).playerId).toBe(2);
-  });
 
   it('反馈实证：受击后伤害来源弃 1（手牌数组头部选取、弃牌进弃牌堆），内置模板四路径逐事件一致 (v2.5.0)', () => {
     const sima = builtin2As('sima2', 'wei_002'); // 司马懿：反馈 onDamageTaken(allDamage) → DISCARD 1 ATTACKER
@@ -1180,102 +993,7 @@ describe('内置批量二 · 真实模板全路径对账 (v2.4.2)', () => {
     expect(JSON.stringify(normalize(playback.state as unknown as Record<string, unknown>))).toBe(residentFinal);
   });
 
-  it('v2.5.2 转正：内置英慧（王元姬真实载荷 DRAW 2 SELF）部署当步恰摸一次两张', () => {
-    const wyj = builtin2As('wyj', 'jin_008'); // 真实模板：英慧已带 runtime 载荷
-    const s = makeState([
-      makePlayer(1, { fieldGenerals: [], hand: [wyj, { ...COSTS[0] }, { ...COSTS[1] }] }),
-      makePlayer(2, { fieldGenerals: [] }),
-    ]);
-    const engine = new GameEngine(s);
-    syncPlayerSkills(engine, engine.state);
-    // v2.9.16 询问制刀：登场那一型现在先问一句（同上两条），这条钉的是"真实模板的
-    // 载荷值＝摸两张、当步恰一次"，读的是答完之后的合并流水。
-    const events = dispatchAndAnswer(engine, createAction('DEPLOY_GENERAL', 1, {
-      general: wyj, slot: 0, consumeCards: [{ ...COSTS[0] }],
-    }));
-    const yinghui = events.filter(e => e.type === 'DRAW'
-      && String((e.data as Record<string, unknown>)?.skillId ?? '').includes('英慧:e1'));
-    expect(yinghui).toHaveLength(1);
-    expect(yinghui[0].data as unknown as Record<string, unknown>).toMatchObject({ playerId: 1, count: 2 });
-    const p1 = engine.state.players.find(p => p.id === 1)!;
-    expect(p1.hand).toHaveLength(3); // 3 -打出wyj -成本 +英慧摸2
-    expect(engine.state.deck).toHaveLength(2);
-    // 同将另一技能颂威=onTurnEnd，仅 ACTIVATE_SKILL 路径，回合结束不自动抢跑
-    const second = engine.dispatch(createAction('END_TURN', 1));
-    expect(second.filter(e => e.type === 'DRAW'
-      && String((e.data as Record<string, unknown>)?.skillId ?? '').includes('颂威'))).toHaveLength(0);
-  });
 
-  it('v2.5.2 转正四件验收·真实模板部署链：拓略甲2，四路径逐事件一致（录像重建含内）', () => {
-    // 本刀 v2.8.35 砍掉 slot 1 ⇒ 只用一方一个格子。保留拓略 GAIN_ARMOR 检查。
-    const dy = builtin2As('dy_deploy_test', 'jin_009');  // 拓略 onDeploy→GAIN_ARMOR 2
-    const build = (): EngineState => makeState([
-      makePlayer(1, {
-        fieldGenerals: [],
-        hand: [dy, COSTS[0]],
-      }),
-      makePlayer(2, { fieldGenerals: [] }),
-    ]);
-    const script: GameAction[] = [
-      createAction('DEPLOY_GENERAL', 1, { general: dy, slot: 0, consumeCards: [{ ...COSTS[0] }] }),
-    ];
-
-    const initial = build();
-    const engine = new GameEngine(cloneEngineState(initial));
-    const residentSteps: string[][] = [];
-    for (const action of script) {
-      syncPlayerSkills(engine, engine.state);
-      residentSteps.push(rawEvents(engine.dispatch(action)));
-      answerResident(engine, residentSteps); // v2.9.16：登场那一型现在先问一句
-    }
-    const residentFinal = JSON.stringify(normalize(engine.state as unknown as Record<string, unknown>));
-    const flat = residentSteps.flat();
-    // 事件数据中不出现原始技能名——用 compiled skill key（runtimeId:effectIndex）做精确匹配。
-    // v2.9.16 询问制刀把这一句从"整串里同时出现三个词"改成**只数结算那一身**
-    // （type＝GAIN_ARMOR 且 skillId 对得上）：问答路多出来的那一趟 `ACTIVATE_SKILL` 会把
-    // `STATE_CHANGED` 信封（里面回显了动作载荷里的 skillId，快照又带着效果名）送进同一个
-    // 子串过滤器，那条"恰好一次"就会数成两次。判据说的是"甲2只落一次"，从来不是"全字符串
-    // 里只出现一次"——按类型数才是它本来的意思，且比子串更严。
-    const armorSettlements = flat
-      .map(entry => JSON.parse(entry) as { type: string; data?: Record<string, unknown> })
-      .filter(event => event.type === 'GAIN_ARMOR'
-        && String(event.data?.skillId ?? '').includes('dy_deploy_test:拓略:e1'));
-    expect(armorSettlements).toHaveLength(1);
-    expect(fieldHp(engine.state, 1, 'dy_deploy_test')).toEqual({ hp: 1, armor: 2 }); // 1 成本进场 1 血 + 拓略登场甲2
-    const p1 = engine.state.players.find(p => p.id === 1)!;
-    expect(p1.hand).toHaveLength(0); // 2 -打出 -成本
-
-    __resetResidentEngineContainer();
-    resetLiveReplay();
-    let bridgeState = cloneEngineState(initial);
-    const bridgeSteps: string[][] = [];
-    for (const action of script) {
-      const result = dispatchStoreAction({ engineState: bridgeState }, action);
-      bridgeState = result.engineState;
-      bridgeSteps.push(rawEvents(result.events));
-      bridgeState = answerViaStore(bridgeState, bridgeSteps, dispatchStoreAction);
-    }
-    expect(bridgeSteps).toEqual(residentSteps);
-    expect(JSON.stringify(normalize(bridgeState as unknown as Record<string, unknown>))).toBe(residentFinal);
-
-    let reconcileState = cloneEngineState(initial);
-    const reconcileSteps: string[][] = [];
-    for (const action of script) {
-      const result = dispatchStoreActionReconcile({ engineState: reconcileState }, action);
-      reconcileState = result.engineState;
-      reconcileSteps.push(rawEvents(result.events));
-      reconcileState = answerViaStore(reconcileState, reconcileSteps, dispatchStoreActionReconcile);
-    }
-    expect(reconcileSteps).toEqual(residentSteps);
-    expect(JSON.stringify(normalize(reconcileState as unknown as Record<string, unknown>))).toBe(residentFinal);
-
-    const document = engine.replay.getDocument();
-    expect(document).not.toBeNull();
-    const playback = new ReplayPlayer().play(document!);
-    expect(playback.processed).toBe(residentSteps.length);
-    expect(playback.events.map(entry => rawEvents(entry.events))).toEqual(residentSteps);
-    expect(JSON.stringify(normalize(playback.state as unknown as Record<string, unknown>))).toBe(residentFinal);
-  });
 
   // ── v2.5.3 GIVE 发放原语 + onCardLost/onCardGained 触发族（非内容刀：全部合成载荷） ──
 
