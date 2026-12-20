@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import OnlineLobby from './OnlineLobby';
-import { NET_PROTOCOL_VERSION, encodeEnvelope, formatRoomTicket, ourVersionStamp, ROSTER_CONTENT_UNREPORTED, type NetDraftItem, type NetDraftListFrame, type NetEnvelope } from '../network/netProtocol';
+import { NET_PROTOCOL_VERSION, composeInvite, encodeEnvelope, formatRoomTicket, ourVersionStamp, ROSTER_CONTENT_UNREPORTED, type NetDraftItem, type NetDraftListFrame, type NetEnvelope } from '../network/netProtocol';
 // 乙 线第三片㈁：界面那一条线交出去的取料口与这里验的是同一个函数——正因如此它才能当正面证人：
 // 那行接线一断，线上送的就退回那句“没报出名册”，下面第一条立刻红（详见文件里那组证人）。
 import { localRosterContent } from '../store/rosterContent';
@@ -80,11 +80,21 @@ async function receive(socket: FakeWebSocket, envelope: NetEnvelope) {
   });
 }
 
-/** 切到客人、填房间码与进场字、点进房间、线通，返回那条假线。 */
+/** 切到客人、填房间码与进场字、点进房间、线通，返回那条假线。（老三格办法，v2.9.38 起收进折叠区） */
 async function dialRoom(code: string, key = 'ABCDEFGHJKLM') {
   await clickButton(/^我去别人房间/);
   await typeInto(screen.getByPlaceholderText('例如 K7M2QX'), code);
   await typeInto(screen.getByPlaceholderText('例如 ABCD-EFGH-JKMN'), key);
+  await clickButton(/^🚪 进房间/);
+  const socket = FakeWebSocket.created[FakeWebSocket.created.length - 1];
+  await openLine(socket);
+  return socket;
+}
+
+/** v2.9.38：切到客人、只粘一整条邀请信息、点进房间、线通。 */
+async function dialInvite(invite: string) {
+  await clickButton(/^我去别人房间/);
+  await typeInto(screen.getByPlaceholderText('TKJ1|ws://地址:端口|房间码|进场字'), invite);
   await clickButton(/^🚪 进房间/);
   const socket = FakeWebSocket.created[FakeWebSocket.created.length - 1];
   await openLine(socket);
@@ -181,6 +191,47 @@ describe('主菜单的联网大厅：连得上、看得懂、不夸大', () => {
     render(<OnlineLobby onClose={() => {}} />);
     const socket = await dialRoom('K7M2QX', ' abcd-efgh-jklm ');
     expect(socket.url.split('?k=')[1]).toBe('ABCDEFGHJKLM');
+  });
+
+  /**
+   * v2.9.38 统一邀请串：客人只粘一条，界面解析后回填三格、拼出与老办法一模一样的网址。
+   * 这里量的就是"少填两步、结果不变"——同一条线，老办法与新单串都必须到得同一个门口。
+   */
+  it('客人只粘一条邀请信息就进房，网址与老三格拼出来的逐字相同', async () => {
+    render(<OnlineLobby onClose={() => {}} />);
+    const invite = composeInvite('ws://127.0.0.1:8787', 'K7M2QX', 'ABCDEFGHJKLM');
+    const socket = await dialInvite(invite);
+    expect(socket.url).toMatch(/^ws:\/\/127\.0\.0\.1:8787\/K7M2QX\/[A-Za-z0-9_-]{1,64}\?k=ABCDEFGHJKLM$/);
+    expect(socket.url).toContain(`/${myId(socket)}?k=`);
+    expect(socket.lastSent).toMatchObject({ t: 'hello', name: '玩家', v: ourVersionStamp(localRosterContent()) });
+  });
+
+  it('邀请串带的小写／短横／尾斜杠照样认，拼出来的还是归一后的那一条', async () => {
+    render(<OnlineLobby onClose={() => {}} />);
+    const socket = await dialInvite('TKJ1|ws://127.0.0.1:8787/|k7m2-qx|abcd-efgh-jklm');
+    const segments = socket.url.split('/');
+    expect(segments[3]).toBe('K7M2QX');
+    expect(socket.url.split('?k=')[1]).toBe('ABCDEFGHJKLM');
+  });
+
+  it('邀请串填错 ⇒ 界面回一句人话、一条线都不建（门口那道门一个字没改）', async () => {
+    render(<OnlineLobby onClose={() => {}} />);
+    await clickButton(/^我去别人房间/);
+    await typeInto(screen.getByPlaceholderText('TKJ1|ws://地址:端口|房间码|进场字'), 'TKJ2|ws://127.0.0.1:8787|K7M2QX|ABCDEFGHJKLM');
+    await clickButton(/^🚪 进房间/);
+    expect(text()).toContain('邀请信息开头不是');
+    expect(FakeWebSocket.created).toHaveLength(0);
+    expect(text()).toContain('手动填写'); // 折叠区还在，老玩家照填
+  });
+
+  it('房主开房后屏幕上给出一整条邀请信息，并有复制按钮（客人不用再抄三样）', async () => {
+    render(<OnlineLobby onClose={() => {}} />);
+    await clickButton(/^🏠 开房间/);
+    await settle();
+    expect(screen.getByRole('button', { name: /复制邀请信息/ })).toBeTruthy();
+    expect(text()).toContain('TKJ1|ws://127.0.0.1:8787|');
+    // 老三格明细留在折叠区里，没删——给还没换版的客人看
+    expect(text()).toContain('手动填写用的三格');
   });
 
   it('房主 welcome 且版本一致 ⇒ 状态变成已连上，写明连上了谁', async () => {

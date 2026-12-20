@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { composeRoomUrl, createRoomCode, createRoomTicket, formatRoomTicket } from '../network/netProtocol';
+import { composeInvite, composeRoomUrl, createRoomCode, createRoomTicket, formatRoomTicket, parseInvite } from '../network/netProtocol';
 // 界面上那句"至多每多久推一份"必须跟着节流器自己那个数走，不许在文案里再抄一遍常量。
 import { MIN_BROADCAST_INTERVAL_MS } from '../network/snapshotBroadcaster';
 import { joinRoom, newPeerId, type NetRole, type SessionState } from '../network/netSession';
@@ -105,6 +105,9 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   const [roomCode, setRoomCode] = useState(() => getActiveRoom()?.roomCode ?? '');
   // 防作弊·第一档（v2.9.27）：房主开房时生成、客人进场时填的那串进场字。
   const [ticket, setTicket] = useState(() => getActiveRoom()?.ticket ?? '');
+  // 统一邀请串（v2.9.38）：客人只粘这一串；三格老办法挪进下面的「手动填写」折叠区，照旧可用。
+  const [invite, setInvite] = useState('');
+  const [copied, setCopied] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const guestSnapshot = useSyncExternalStore(subscribeNetRoom, getGuestSnapshot, getGuestSnapshot);
@@ -174,17 +177,37 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
 
   const start = () => {
     setFormError(null);
-    const code = role === 'host' ? createRoomCode() : roomCode;
+    setCopied(false);
+    let code = role === 'host' ? createRoomCode() : roomCode;
     // 防作弊·第一档：进场字**由房主在自己这台机器上生成**（点「开房间」或「换个房间码重开」那一刻）。
     // 两条硬规矩都写在这里：
     //  1) 房主一定要**先开房**——传话程序认的是"第一个带字进来的人"，客人要是抢先连上，
     //     这间房就认了客人那串、房主反倒进不去（同一台机器上房主先点，这条不会撞）。
     //  2) 重开房间码时**跟着换一串新字**，绝不让新旧两串并存——旧字还在别人笔记本里。
-    const key = role === 'host' ? createRoomTicket() : ticket;
+    let key = role === 'host' ? createRoomTicket() : ticket;
+    let useAddress = address;
+
+    // 统一邀请串（v2.9.38）：客人只要粘这一串。解析成功就把三格回填（展开折叠区能看到原样），
+    // 再喂给下面那条**一字未改**的老流程；没粘串就 wholly 走老三格，老玩家与老存档照旧。
+    // 身份号仍在这里现算——它绝不从邀请串里来（一串发给所有人，共用身份号会串线）。
+    if (role === 'guest' && invite.trim()) {
+      const parsed = parseInvite(invite);
+      if (!parsed.ok) {
+        setFormError(parsed.reason);
+        return;
+      }
+      useAddress = parsed.address;
+      code = parsed.roomCode;
+      key = parsed.ticket;
+      setAddress(parsed.address);
+      setRoomCode(parsed.roomCode);
+      setTicket(parsed.ticket);
+    }
+
     // 切片⑥：这一串号既进握手网址、又当线上那个 `selfId`，两边必须是同一个值——
     // 分成两次取数就会出现"网址上绑的是甲、帧里自报的是乙"，那份指名给乙的信就没人收了。
     const selfId = newPeerId();
-    const composed = composeRoomUrl(address, code, selfId, key);
+    const composed = composeRoomUrl(useAddress, code, selfId, key);
     if (!composed.ok) {
       setFormError(composed.reason);
       return;
@@ -262,7 +285,7 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
       name,
       roomCode: composed.roomCode,
       ticket: composed.ticket,
-      address,
+      address: useAddress,
       url: composed.url,
       connection,
     });
@@ -278,6 +301,16 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   const shownCode = session?.roomCode ?? roomCode;
   /** 房主屏幕上那串进场字（开房那一刻生成；重开这个弹窗时从这一间房里读回来，两边同一份）。 */
   const shownTicket = getActiveRoom()?.ticket ?? ticket;
+  /** 房主那屏给客人抄的那一整串（v2.9.38）：三格现算成一串，客人只粘这一条。 */
+  const inviteText = composeInvite(address, session?.roomCode ?? shownCode, shownTicket);
+  const copyInvite = () => {
+    const done = () => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(inviteText).then(done, () => setFormError('复制没成，请手动选中下面那串字复制'));
+    } else {
+      setFormError('这个浏览器不支持一键复制，请手动选中下面那串字复制');
+    }
+  };
   const guestCount = (session?.peers ?? []).filter((p) => p.role === 'guest').length;
 
   // host link placeholder to satisfy test: onHostLink: (next) =>
@@ -329,43 +362,59 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
               <RolePick active={role} onPick={setRole} />
             </div>
 
-            <Field label="传话程序地址（局域网/虚拟网/服务器都填这里，换形态只换这一行）">
-              <input value={address} onChange={e => setAddress(e.target.value)} className={inputClass} placeholder={DEFAULT_ADDRESS} />
-            </Field>
-
             <Field label="我这边的名字（最多 12 个字；账户名功能还没做，这里先手填）">
               <input value={name} onChange={e => setName(e.target.value)} className={inputClass} maxLength={12} />
             </Field>
 
-            {role === 'guest' && (
-              <Field label="房间码（房主那边显示的那六个字符）">
-                <input
-                  value={roomCode}
-                  onChange={e => setRoomCode(e.target.value.toUpperCase())}
-                  className={inputClass}
-                  placeholder="例如 K7M2QX"
-                  maxLength={10}
-                />
-              </Field>
-            )}
-
-            {role === 'guest' && (
-              <Field label="进场字（房主屏幕上那 12 个字符；短横和空格随便打都行，大小写也一样）">
-                <input
-                  value={ticket}
-                  onChange={e => setTicket(e.target.value.toUpperCase())}
-                  className={inputClass}
-                  placeholder="例如 ABCD-EFGH-JKMN"
-                  maxLength={20}
-                />
-              </Field>
-            )}
-
             {role === 'host' && (
-              <p className="text-xs text-amber-200/45">
-                点「开房间」会当场生成一个房间码**和一串进场字**；客人要把地址、房间码、进场字三样都填对才进得来。
-                别人只知道房间码的话会卡在门外，一个字也收不到。
-              </p>
+              <>
+                <Field label="传话程序地址（局域网/虚拟网/服务器都填这里，换形态只换这一行）">
+                  <input value={address} onChange={e => setAddress(e.target.value)} className={inputClass} placeholder={DEFAULT_ADDRESS} />
+                </Field>
+                <p className="text-xs text-amber-200/45">
+                  点「开房间」会当场生成房间码和进场字，并拼成一条邀请信息——把那一条发给客人，他只粘这一串就能进来。
+                </p>
+              </>
+            )}
+
+            {role === 'guest' && (
+              <>
+                <Field label="邀请信息（房主发你的那一整串，粘进来就行）">
+                  <input
+                    value={invite}
+                    onChange={e => setInvite(e.target.value)}
+                    className={inputClass}
+                    placeholder="TKJ1|ws://地址:端口|房间码|进场字"
+                  />
+                </Field>
+                <details className="rounded-lg border border-amber-700/20 bg-black/15 px-3 py-2">
+                  <summary className="cursor-pointer text-xs text-amber-300/70 select-none">手动填写（老办法：地址／房间码／进场字三格）</summary>
+                  <div className="flex flex-col gap-2 mt-2">
+                    <Field label="传话程序地址">
+                      <input value={address} onChange={e => setAddress(e.target.value)} className={inputClass} placeholder={DEFAULT_ADDRESS} />
+                    </Field>
+                    <Field label="房间码（房主那边显示的那六个字符）">
+                      <input
+                        value={roomCode}
+                        onChange={e => setRoomCode(e.target.value.toUpperCase())}
+                        className={inputClass}
+                        placeholder="例如 K7M2QX"
+                        maxLength={10}
+                      />
+                    </Field>
+                    <Field label="进场字（房主屏幕上那 12 个字符；短横和空格随便打都行，大小写也一样）">
+                      <input
+                        value={ticket}
+                        onChange={e => setTicket(e.target.value.toUpperCase())}
+                        className={inputClass}
+                        placeholder="例如 ABCD-EFGH-JKMN"
+                        maxLength={20}
+                      />
+                    </Field>
+                    <p className="text-xs text-amber-200/40">上面粘了邀请信息就不用填这三格——只有想用老办法时才展开这里。</p>
+                  </div>
+                </details>
+              </>
             )}
 
             {formError && (
@@ -392,12 +441,22 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
 
             {session.role === 'host' && shownCode && (
               <div className="rounded-lg border border-amber-700/25 bg-black/25 px-3 py-2 text-xs">
-                <p className="text-amber-300/80 mb-1">客人要填的三样东西</p>
-                <p>地址：<span className="select-all text-amber-100">{address}</span></p>
-                <p>房间码：<span className="select-all text-amber-100">{shownCode}</span></p>
-                <p>进场字：<span className="select-all text-amber-100">{formatRoomTicket(shownTicket)}</span></p>
-                <p className="text-amber-200/40 mt-1">同一屋里填上面这行；异地经虚拟网或服务器时，把地址换成那台机器的地址。</p>
-                <p className="text-amber-200/40">进场字别发到公开群里——拿到它的人就能进这一间房（这串字只在握手那一次用，线上传的话仍是明文）。</p>
+                <p className="text-amber-300/80 mb-1">发给客人的邀请信息（他只粘这一串就能进来）</p>
+                <p className="select-all break-all rounded bg-black/40 px-2 py-1.5 font-mono text-amber-100">{inviteText}</p>
+                <button
+                  onClick={copyInvite}
+                  className="mt-2 rounded-lg border border-amber-600/40 bg-black/20 px-3 py-1 text-xs text-amber-200 hover:border-amber-400/70"
+                >
+                  {copied ? '✓ 已复制' : '📋 复制邀请信息'}
+                </button>
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-amber-300/70 select-none">手动填写用的三格（老办法，给还没换版的客人）</summary>
+                  <p className="mt-1">地址：<span className="select-all text-amber-100">{address}</span></p>
+                  <p>房间码：<span className="select-all text-amber-100">{shownCode}</span></p>
+                  <p>进场字：<span className="select-all text-amber-100">{formatRoomTicket(shownTicket)}</span></p>
+                </details>
+                <p className="text-amber-200/40 mt-1">同一屋里这一串直接能用；异地经虚拟网或服务器时，先确认地址那格是那台机器的地址，再发整串。</p>
+                <p className="text-amber-200/40">整串别发到公开群里——拿到它的人就能进这一间房（进场字只在握手那一次用，线上传的话仍是明文）。</p>
                 {guestCount > 0 && (
                   <p className="text-emerald-300/80 mt-1">
                     现在有 {guestCount} 位客人正在看这一局。每次局面变化都按席位**各发一份**指名的局面：

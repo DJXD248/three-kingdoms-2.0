@@ -280,6 +280,58 @@ export function formatRoomTicket(raw: string): string {
   return ticket.match(/.{1,4}/g)!.join('-');
 }
 
+/**
+ * 统一邀请串（v2.9.38）：把进房要填的三样打包成一整串，客人只粘这一串。
+ *
+ * 形状＝`TKJ1|地址|房间码|进场字`。四段用 `|` 分开，三样里都不会出现 `|`
+ * （地址是 ws:// 网址，房间码与进场字都是那套字母表），所以分得干净；
+ * 开头 `TKJ1` 是版本标记，将来改形状就抬这个数，老串一眼能认出来并说人话。
+ *
+ * ⚠️ 身份号**不**进这一串：它是每台机器到场时自己算的（见 `newPeerId`），
+ * 打进串里就会让所有客人共用一个身份号、指名消息全投给同一个人。
+ *
+ * ⚠️ 这一串是**给玩家抄的**，不是新协议：解析出来后仍原样喂给 `composeRoomUrl`，
+ * 传到 `scripts/net-relay.mjs` 门口的握手网址一个字节没变，所以门口那道门不用改。
+ */
+export const INVITE_TAG = 'TKJ1';
+
+/** 房主那屏生成给客人抄的那一串。地址尾部的斜杠在这里去掉，两边看到的就是同一串。 */
+export function composeInvite(address: string, roomCode: string, ticket: string): string {
+  const addr = String(address ?? '').trim().replace(/\/+$/, '');
+  return [INVITE_TAG, addr, String(roomCode ?? '').trim(), String(ticket ?? '').trim()].join('|');
+}
+
+export type InviteParse =
+  | { ok: true; address: string; roomCode: string; ticket: string }
+  | { ok: false; reason: string };
+
+/**
+ * 客人粘那一串进来时的解析与校验：版本标记、四段、每格形状各查一遍。
+ * 三格的形状**复用现有那几把尺**（`normalizeRoomCode`／`normalizeRoomTicket`／地址正则），
+ * 绝不另写一套——两套规矩迟早会打架，到时候"邀请串说能进、门口说不能进"。
+ * 这里只验形状、不拼网址；拼网址与身份号那道闸仍归 `composeRoomUrl`。
+ */
+export function parseInvite(raw: string): InviteParse {
+  const whole = String(raw ?? '').trim();
+  if (!whole) return { ok: false, reason: '邀请信息没填。把房主给的那一整串粘进来' };
+  const parts = whole.split('|');
+  if (parts.length !== 4) {
+    return { ok: false, reason: `邀请信息要分成 4 段（版本｜地址｜房间码｜进场字），现在只有 ${parts.length} 段` };
+  }
+  const [tag, address, roomCode, ticket] = parts.map((p) => p.trim());
+  if (tag !== INVITE_TAG) {
+    return { ok: false, reason: `邀请信息开头不是「${INVITE_TAG}」（现在是「${tag}」）——多半是旧版格式，或抄的时候漏了开头` };
+  }
+  const code = normalizeRoomCode(roomCode);
+  if (!code) return { ok: false, reason: `邀请信息里的房间码不对：「${roomCode}」` };
+  const key = normalizeRoomTicket(ticket);
+  if (!key) return { ok: false, reason: `邀请信息里的进场字不对：「${ticket}」` };
+  const addr = address.replace(/\/+$/, '');
+  if (!addr) return { ok: false, reason: '邀请信息里没带连接地址' };
+  if (!/^wss?:\/\//i.test(addr)) return { ok: false, reason: `邀请信息里的地址不对：「${addr}」——要以 ws:// 或 wss:// 开头` };
+  return { ok: true, address: addr, roomCode: code, ticket: key };
+}
+
 /** 地址可填＝A/C 只换这里；返回拒因（人读）而不是抛错，界面照原文显示。 */
 export function composeRoomUrl(
   address: string,

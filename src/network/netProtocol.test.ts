@@ -19,14 +19,17 @@ import {
   NET_PROTOCOL_VERSION,
   checkPeerName,
   composeRoomUrl,
+  composeInvite,
   createRoomCode,
   createRoomTicket,
   encodeEnvelope,
   formatRoomTicket,
+  INVITE_TAG,
   normalizeRoomCode,
   normalizeRoomTicket,
   ourVersionStamp,
   parseEnvelope,
+  parseInvite,
   versionMismatch,
   ROSTER_CONTENT_UNREPORTED,
   type NetDraftItem,
@@ -171,6 +174,55 @@ describe('进场字：房主开房当场生成那一串（切片⑦第一档）'
     expect(key).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$/);
     expect(normalizeRoomTicket(key)).toBe(key);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('统一邀请串（v2.9.38）：三样打包成一串，客人只粘这一条', () => {
+  const ADDR = 'ws://192.168.1.50:8787';
+
+  it('打包＝TKJ1|地址|房间码|进场字；地址尾斜杠去掉，两边看到同一串', () => {
+    expect(composeInvite(`${ADDR}/`, 'K7M2QX', 'ABCDEFGHJKLM')).toBe(`${INVITE_TAG}|${ADDR}|K7M2QX|ABCDEFGHJKLM`);
+    expect(composeInvite('wss://relay.example.com:9000', 'AB23CD', 'ABCDEFGHJKLM'))
+      .toBe('TKJ1|wss://relay.example.com:9000|AB23CD|ABCDEFGHJKLM');
+  });
+
+  it('身份号不进串：整串里没有那一段（一串发给所有人，共用身份号会串线）', () => {
+    expect(composeInvite(ADDR, 'K7M2QX', 'ABCDEFGHJKLM')).not.toContain('peer');
+    expect(composeInvite(ADDR, 'K7M2QX', 'ABCDEFGHJKLM').split('|')).toHaveLength(4);
+  });
+
+  it('往返一致：解出来的三样与打包前的三样逐字相同', () => {
+    const parsed = parseInvite(composeInvite(ADDR, 'K7M2QX', 'ABCDEFGHJKLM'));
+    expect(parsed).toEqual({ ok: true, address: ADDR, roomCode: 'K7M2QX', ticket: 'ABCDEFGHJKLM' });
+  });
+
+  it('解出来的三样喂给老拼网址那条路，得到的是同一条握手网址（门口那道门不用改）', () => {
+    const parsed = parseInvite(composeInvite(ADDR, 'K7M2QX', 'ABCDEFGHJKLM'));
+    if (!parsed.ok) throw new Error('正例不该被拒');
+    const url = composeRoomUrl(parsed.address, parsed.roomCode, 'p-1-1-aabbccdd', parsed.ticket);
+    expect(url.ok && url.url).toBe(`${ADDR}/K7M2QX/p-1-1-aabbccdd?k=ABCDEFGHJKLM`);
+  });
+
+  it('手抄带的小写／短横／空格照样认（复用那两把老尺，不另立规矩）', () => {
+    const parsed = parseInvite(` TKJ1 | ${ADDR} | k7m2-qx | abcd-efgh-jklm `);
+    expect(parsed).toEqual({ ok: true, address: ADDR, roomCode: 'K7M2QX', ticket: 'ABCDEFGHJKLM' });
+  });
+
+  it('坏串各回一句人话，不抛错也不静默兜底', () => {
+    const cases: Array<[string, string]> = [
+      ['', '邀请信息没填'],
+      ['TKJ1|' + ADDR + '|K7M2QX', '4 段'],
+      ['TKJ2|' + ADDR + '|K7M2QX|ABCDEFGHJKLM', '开头不是'],
+      [`TKJ1|${ADDR}|12|ABCDEFGHJKLM`, '房间码不对'],
+      [`TKJ1|${ADDR}|K7M2QX|ABCDEFGHJKL`, '进场字不对'],
+      ['TKJ1|127.0.0.1:8787|K7M2QX|ABCDEFGHJKLM', '地址不对'],
+      ['TKJ1||K7M2QX|ABCDEFGHJKLM', '没带连接地址'],
+    ];
+    for (const [bad, hint] of cases) {
+      const res = parseInvite(bad);
+      expect(res.ok, bad).toBe(false);
+      if (!res.ok) expect(res.reason, bad).toContain(hint);
+    }
   });
 });
 
