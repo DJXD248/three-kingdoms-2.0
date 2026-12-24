@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { composeInvite, composeRoomUrl, createRoomCode, createRoomTicket, formatRoomTicket, parseInvite } from '../network/netProtocol';
 // 界面上那句"至多每多久推一份"必须跟着节流器自己那个数走，不许在文案里再抄一遍常量。
 import { MIN_BROADCAST_INTERVAL_MS } from '../network/snapshotBroadcaster';
@@ -109,6 +109,9 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   const [invite, setInvite] = useState('');
   const [copied, setCopied] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // 2026-12-24 异地实测①：传话程序在 /addresses 报出本机所有非回环 IPv4；
+  // 房主开房时默认挑一张可达地址，邀请串里就不再塞 ws://127.0.0.1。
+  const [reachable, setReachable] = useState<string[]>([]);
 
   const guestSnapshot = useSyncExternalStore(subscribeNetRoom, getGuestSnapshot, getGuestSnapshot);
   const guestPhase = guestSnapshot?.phase;
@@ -297,7 +300,26 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
     setSession(null);
   };
 
+  // 房主这边主动向本机传话程序要"别人能连我"的地址；取不到就保持原样，老流程不受影响。
   const connected = session !== null;
+  const relayPort = Number(address.match(/:(\d+)\/?$/)?.[1] ?? 8787);
+  useEffect(() => {
+    if (role !== 'host' || connected || typeof fetch !== 'function') return;
+    if (!Number.isInteger(relayPort) || relayPort <= 0 || relayPort > 65535) return;
+    let alive = true;
+    fetch(`http://127.0.0.1:${relayPort}/addresses`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: { addresses?: unknown } | null) => {
+        if (!alive || !data || !Array.isArray(data.addresses)) return;
+        const list = data.addresses.filter((x): x is string => typeof x === 'string' && /^wss?:\/\//i.test(x));
+        if (list.length === 0) return;
+        setReachable(list);
+        // 只有当前还是本机回环默认地址时才自动换；业主手填过就尊重手填。
+        setAddress(prev => (/^ws:\/\/127\.0\.0\.1(?::|$)/i.test(prev) ? list[0] : prev));
+      })
+      .catch(() => { /* 传话程序没开或浏览器不让读：保持原地址，不报错 */ });
+    return () => { alive = false; };
+  }, [role, connected, relayPort]);
   const shownCode = session?.roomCode ?? roomCode;
   /** 房主屏幕上那串进场字（开房那一刻生成；重开这个弹窗时从这一间房里读回来，两边同一份）。 */
   const shownTicket = getActiveRoom()?.ticket ?? ticket;
@@ -371,8 +393,24 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
                 <Field label="传话程序地址（局域网/虚拟网/服务器都填这里，换形态只换这一行）">
                   <input value={address} onChange={e => setAddress(e.target.value)} className={inputClass} placeholder={DEFAULT_ADDRESS} />
                 </Field>
+                {reachable.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-amber-300/70">本机可达地址（异地选 Radmin 虚拟网卡那条）：</span>
+                    {reachable.map(a => (
+                      <button
+                        key={a}
+                        type="button"
+                        onClick={() => setAddress(a)}
+                        className={`rounded border px-2 py-0.5 text-xs ${a === address ? 'border-emerald-500/60 bg-emerald-950/40 text-emerald-200' : 'border-amber-700/30 bg-black/20 text-amber-200/70 hover:border-amber-400/60'}`}
+                      >{a}</button>
+                    ))}
+                  </div>
+                )}
                 <p className="text-xs text-amber-200/45">
                   点「开房间」会当场生成房间码和进场字，并拼成一条邀请信息——把那一条发给客人，他只粘这一串就能进来。
+                  {/^ws:\/\/127\.0\.0\.1(?::|$)/i.test(address) && reachable.length === 0 && (
+                    <span className="text-red-300/80"> 当前是本机回环地址，异地客人连不上；先起传话程序并选上面的可达地址。</span>
+                  )}
                 </p>
               </>
             )}
@@ -443,6 +481,9 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
               <div className="rounded-lg border border-amber-700/25 bg-black/25 px-3 py-2 text-xs">
                 <p className="text-amber-300/80 mb-1">发给客人的邀请信息（他只粘这一串就能进来）</p>
                 <p className="select-all break-all rounded bg-black/40 px-2 py-1.5 font-mono text-amber-100">{inviteText}</p>
+                {/^ws:\/\/127\.0\.0\.1(?::|$)/i.test(address) && (
+                  <p className="text-red-300/80 mt-1">⚠️ 这一串里是本机回环地址 127.0.0.1，异地客人连不上；关房后在「传话程序地址」里选本机可达地址再重开。</p>
+                )}
                 <button
                   onClick={copyInvite}
                   className="mt-2 rounded-lg border border-amber-600/40 bg-black/20 px-3 py-1 text-xs text-amber-200 hover:border-amber-400/70"

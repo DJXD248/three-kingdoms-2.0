@@ -65,7 +65,7 @@ function TerritorySide({ p, side, fgAt, Slot }: { p: Player; side: 'left' | 'rig
   </div>);
 }
 
-export default function GameBoard({ viewSeat = null }: GameBoardProps = {}){
+export default function GameBoard({ viewSeat = null, seatLocked = false }: GameBoardProps = {}){
   const players=useGameStore(s=>s.players);
   const cpi=useGameStore(s=>s.currentPlayerIndex);
   const round=useGameStore(s=>s.currentRound);
@@ -97,6 +97,7 @@ export default function GameBoard({ viewSeat = null }: GameBoardProps = {}){
   /** 问窗的答案走的是席位号＋编号：从房主算给你这一席的清单里挑出对应的那一格（动作者留在
    *  房主那台机器的清单上，线上只跑编号与这句话）——挑不到＝这一把编号还没排进清单，等下一份再寻。 */
   const sendAskMove=(label: string): void => {
+    if (seatLocked) return;
     const item = guestMoves?.items.find(i => i.label === label) ?? null;
     if (!item) return;
     const room = getActiveRoom();
@@ -589,7 +590,7 @@ export default function GameBoard({ viewSeat = null }: GameBoardProps = {}){
         ⏸️ 菜单
       </button>
       {/* top bar */}
-      <div className="z-20 flex flex-shrink-0 items-center justify-between border-b border-amber-800/20 bg-black/60 px-2 sm:px-4 py-1 sm:py-1.5">
+      <div style={{pointerEvents: seatLocked ? 'none' : undefined}} className="z-20 flex flex-shrink-0 items-center justify-between border-b border-amber-800/20 bg-black/60 px-2 sm:px-4 py-1 sm:py-1.5">
         <div className="flex items-center gap-2 sm:gap-4"><span className="text-xs sm:text-sm font-bold text-amber-400">第{round}轮</span><span className="text-xs sm:text-sm text-amber-100">回合：<span style={{color:cpColor}}>{cp.name}</span></span></div>
         <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
           <button onClick={()=>setShowGeneralPool(true)} className="rounded border border-emerald-800/30 bg-emerald-900/30 px-2.5 py-1 text-xs text-emerald-300">👤将领池({cp.generalPool.length})</button>
@@ -599,13 +600,13 @@ export default function GameBoard({ viewSeat = null }: GameBoardProps = {}){
         </div>
       </div>
       {/* player bar */}
-      <div className="flex flex-shrink-0 items-center justify-center gap-3 bg-black/30 px-4 py-1">
+      <div style={{pointerEvents: seatLocked ? 'none' : undefined}} className="flex flex-shrink-0 items-center justify-center gap-3 bg-black/30 px-4 py-1">
         {players.map(p=>{const a=p.id===cp.id;const c=factionColors[p.faction!];return(
           <div key={p.id} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${a?'border-amber-500/60 bg-amber-900/20':!p.isAlive?'border-gray-800/30 opacity-30':'border-gray-700/20'}`}>
             <div className="h-2 w-2 rounded-full" style={{backgroundColor:c}}/><span className="text-[11px] font-bold" style={{color:c}}>{p.isAi?'🤖':''}{p.name}</span><span className="text-[10px] text-red-400/80">🏯{p.baseHp}</span><span className="text-[10px] text-amber-300/50">🃏{p.hand.length}</span></div>);})}
       </div>
       {/* board */}
-      <div ref={boardViewportRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2">
+      <div ref={boardViewportRef} style={{pointerEvents: seatLocked ? 'none' : undefined}} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2">
         <div ref={boardContentRef} className="flex flex-col items-center gap-2 board-scale" style={{transform:`scale(${boardScale})`,transformOrigin:'center center',willChange:'transform'}}>
           {top&&<div className="flex flex-col items-center"><span className="mb-1 text-[10px] font-bold" style={{color:factionColors[top.faction!]}}>{top.name}({top.faction})</span><TerritoryTop p={top} fgAt={fgAt} Slot={Slot}/></div>}
           <div className="flex items-center gap-4">
@@ -803,8 +804,13 @@ export default function GameBoard({ viewSeat = null }: GameBoardProps = {}){
           {vm==='selectSupplyCards'&&<span className="text-[11px] text-green-400">— 选择补给用牌</span>}
           {vm==='selectArmorCards'&&<span className="text-[11px] text-sky-400">— 选择军备牌叠甲</span>}
         </div>
-        <div className="flex min-h-[82px] items-end gap-1 overflow-x-auto pb-1">
-          {cp.hand.map((card,i)=>{
+        <div className="flex min-h-[82px] items-end gap-1 overflow-x-auto pb-1" style={{pointerEvents: seatLocked ? 'none' : undefined}}>
+          {seatLocked ? cp.hand.map((_,i)=>(
+            <div key={`hidden-${i}`} className="relative flex h-[76px] w-[56px] flex-shrink-0 flex-col items-center justify-center rounded-lg border-2 border-amber-900/25 bg-gradient-to-br from-amber-950/50 to-black/70 text-amber-700/40">
+              <span className="text-lg">🂠</span>
+              <span className="text-[8px]">不公开</span>
+            </div>
+          )) : cp.hand.map((card,i)=>{
             const sd=vm==='deploy'&&depCards.some(x=>getRuntimeCardId(x)===getRuntimeCardId(card));
             const ss=vm==='selectSupplyCards'&&supCards.some(x=>getRuntimeCardId(x)===getRuntimeCardId(card));
             const sa=vm==='selectArmorCards'&&armCards.some(x=>getRuntimeCardId(x)===getRuntimeCardId(card));

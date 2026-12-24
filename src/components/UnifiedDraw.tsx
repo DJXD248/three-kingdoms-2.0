@@ -7,7 +7,7 @@ function isGen(c: General | GameCard): c is General {
   return !!c && typeof c === 'object' && 'skills' in c;
 }
 
-export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
+export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boolean } = {}) {
   const players = useGameStore(s => s.players);
   const drawContext = useGameStore(s => s.drawContext);
   const revealedDrawCards = useGameStore(s => s.revealedDrawCards);
@@ -48,10 +48,11 @@ export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
   }, [drawContext?.playerId, drawContext?.reason, drawContext?.totalCards, drawContext?.baseLossPending]);
 
   useEffect(() => {
+    if (seatLocked) return;
     if (!drawContext || drawContext.reason !== 'turnStart' || drawContext.totalCards !== 0 || drawContext.baseLossPending) return;
     const timer = window.setTimeout(() => confirmDraw(), 0);
     return () => window.clearTimeout(timer);
-  }, [drawContext, confirmDraw]);
+  }, [seatLocked, drawContext, confirmDraw]);
 
   if (!drawContext) return null;
 
@@ -67,6 +68,7 @@ export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
   const fromDeck = total - actualFromPool;
 
   const handleDraw = () => {
+    if (seatLocked) return;
     setAnimating(true);
     setTimeout(() => {
       const success = executeDraw(actualFromPool, fromDeck);
@@ -80,6 +82,7 @@ export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
   };
 
   const handleConfirm = () => {
+    if (seatLocked) return;
     confirmDraw();
   };
 
@@ -152,8 +155,14 @@ export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
         </div>
       )}
 
+      {seatLocked && (
+        <div className="rounded-lg border border-amber-600/40 bg-amber-950/40 px-6 py-3 text-center text-sm text-amber-200 mb-6">
+          这一席不是我这台机器在坐 —— 等他自己在电脑上点，你这边只能看。
+        </div>
+      )}
+
       {/* Pre-draw base loss warning */}
-      {drawContext.baseLossPending && !drawn && !animating && !aiDrawing && (
+      {!seatLocked && drawContext.baseLossPending && !drawn && !animating && !aiDrawing && (
         <div className="w-full max-w-md px-6 animate-fadeIn animate-screenShake">
           <div className="bg-black/50 border border-red-700/40 rounded-xl p-8 text-center mb-6 animate-base-hit">
             <div className="text-6xl mb-4 animate-pulse-glow">🏯💥</div>
@@ -179,7 +188,7 @@ export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
       )}
 
       {/* Selection UI — before draw */}
-      {!drawn && !animating && !aiDrawing && !drawContext.baseLossPending && total > 0 && (
+      {!seatLocked && !drawn && !animating && !aiDrawing && !drawContext.baseLossPending && total > 0 && (
         <div className="w-full max-w-md px-6 animate-fadeIn">
           <div className="bg-black/50 border border-amber-800/30 rounded-xl p-6 mb-6">
             <p className="text-center text-amber-400/60 text-sm mb-4">自由分配抽取来源</p>
@@ -237,7 +246,7 @@ export default function UnifiedDraw(_props: { seatLocked?: boolean } = {}) {
       )}
 
       {/* Result UI — after draw */}
-      {drawn && !animating && (
+      {!seatLocked && drawn && !animating && (
         <div className="w-full max-w-3xl px-6 animate-fadeIn">
           <p className="text-center text-amber-400 mb-4 text-sm">抽取了 {drawnCards.length} 张卡</p>
           <div className="flex gap-3 justify-center flex-wrap mb-8">

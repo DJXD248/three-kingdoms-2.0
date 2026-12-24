@@ -224,6 +224,20 @@ describe('主菜单的联网大厅：连得上、看得懂、不夸大', () => {
     expect(text()).toContain('手动填写'); // 折叠区还在，老玩家照填
   });
 
+  it('房主端自动向传话程序要可达地址，邀请串里带的是异地连得上的 IP 而不是 127.0.0.1', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.endsWith('/addresses')) return { ok: false, json: async () => ({}) };
+      return { ok: true, json: async () => ({ port: 8787, addresses: ['ws://26.194.246.105:8787'] }) };
+    }));
+    render(<OnlineLobby onClose={() => {}} />);
+    await settle();
+    await clickButton(/^🏠 开房间/);
+    await settle();
+    expect(text()).toContain('TKJ1|ws://26.194.246.105:8787|');
+    expect(text()).not.toContain('TKJ1|ws://127.0.0.1:8787|');
+    expect(FakeWebSocket.created[0].url).toMatch(/^ws:\/\/26\.194\.246\.105:8787\//);
+  });
+
   it('房主开房后屏幕上给出一整条邀请信息，并有复制按钮（客人不用再抄三样）', async () => {
     render(<OnlineLobby onClose={() => {}} />);
     await clickButton(/^🏠 开房间/);

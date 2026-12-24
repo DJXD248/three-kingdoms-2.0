@@ -557,3 +557,30 @@ describe('传话程序：进门要进场字（切片⑦第一档）', () => {
     await teardown(host, b);
   });
 });
+
+describe('传话程序：可达地址自报（2026-12-24 异地实测①）', () => {
+  it('GET /addresses 报出本机所有非回环 IPv4 的 ws 地址，且允许房主网页跨域读取', async () => {
+    const { createRelay } = await import('./net-relay.mjs');
+    const { server } = createRelay();
+    await new Promise((resolve) => server.listen(0, '0.0.0.0', resolve));
+    const port = server.address().port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/addresses`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      const body = await res.json();
+      expect(body.port).toBe(port);
+      expect(Array.isArray(body.addresses)).toBe(true);
+      for (const a of body.addresses) {
+        expect(a.startsWith('ws://')).toBe(true);
+        expect(a).toMatch(/:(\d+)$/);
+        expect(a).not.toContain('127.0.0.1');
+      }
+      // 根路径老文本不变，老玩法照旧
+      const root = await fetch(`http://127.0.0.1:${port}/`);
+      expect(await root.text()).toContain('三国卡牌 联机传话程序正在运行');
+    } finally {
+      server.close();
+    }
+  });
+});

@@ -372,9 +372,17 @@ export function receiveNetStatus(rows: NetLinkRow[]): boolean {  if (sameRows(ne
  * 客人端唯一进门的那道闸：形状不合法的局面快照直接丢掉（不猜、不半收）。
  * 返回是否收下，调用方据此决定要不要通知界面。
  */
+let guestSnapshotSink: ((state: EngineState) => void) | null = null;
+
+/** 客机主牌桌的镜像出口：连线建在大厅弹窗里，镜像座位却住在 App 上，靠这一根接上。 */
+export function setGuestSnapshotSink(sink: ((state: EngineState) => void) | null): void {
+  guestSnapshotSink = sink;
+}
+
 export function receiveGuestSnapshot(state: unknown): boolean {
   if (!isRestorableEngineState(state)) return false;
   guestSnapshot = state;
+  guestSnapshotSink?.(state);
   notify();
   return true;
 }

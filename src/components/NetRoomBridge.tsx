@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { probeSeatActions } from '../store/engineExecutionBridge';
 import { applyCanonicalAction } from '../store/applyCanonicalAction';
-import { getActiveRoom, getNetStatus, getSeatMap, receiveSeatMap, receiveReadyTable, receiveDraftProgress, setHostActionSink, setHostDraftSink, setHostReadySink, subscribeNetRoom, type ActiveRoom } from '../network/netRoom';
+import { getActiveRoom, getNetStatus, getSeatMap, receiveSeatMap, receiveReadyTable, receiveDraftProgress, setGuestSnapshotSink, setHostActionSink, setHostDraftSink, setHostReadySink, subscribeNetRoom, type ActiveRoom } from '../network/netRoom';
 import type { NetSeatRow } from '../network/netProtocol';
 import type { General } from '../data/generals';
 import { startSnapshotBroadcaster, type SnapshotBroadcaster } from '../network/snapshotBroadcaster';
@@ -15,6 +15,7 @@ import { draftListFactsOf } from '../network/netDraftList';
 import { seatOfPeer } from '../network/netSeat';
 import type { NarrowQuestionFace } from '../network/askFace';
 import { deriveNarrowQuestionFace } from '../network/askFace';
+import { installGuestActionBridge } from '../network/guestActionBridge';
 import type { GameState } from '../store/gameStoreTypes';
 
 /**
@@ -202,11 +203,20 @@ export default function NetRoomBridge() {
       draftList?.notifyChange();
     });
     const unsubscribeRoom = subscribeNetRoom(() => syncRoom(getActiveRoom()));
+    // 客机主牌桌的镜像：房主按席投来的那一份快照，落到客机自己的 store 上。
+    // 接线住在 App 这一层（不随大厅弹窗卸载），所以客人一进牌桌仍跟得住房主每一步。
+    // 房主那台机器不接这一根：它自己的 store 就是真值，绝不能让快照回灌自己。
+    setGuestSnapshotSink((state) => {
+      if (getActiveRoom()?.role === 'guest') useGameStore.getState().restoreEngineState(state);
+    });
+    const uninstallGuestActions = installGuestActionBridge();
     syncRoom(getActiveRoom());
 
     return () => {
+      uninstallGuestActions();
       unsubscribeStore();
       unsubscribeRoom();
+      setGuestSnapshotSink(null);
       stop();
     };
   }, []);

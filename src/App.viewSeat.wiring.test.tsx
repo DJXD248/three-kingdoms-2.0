@@ -129,3 +129,42 @@ describe('App 把视角轴接到牌桌上（切片⑤）', () => {
     expect(seatRows(container)).toEqual(['房主甲(蜀)', '客人甲(蜀) — 你的回合']);
   });
 });
+
+describe('联机席位闸：不是我这席的按钮不许点，手牌也不公开（2026-12-24 异地实测③④）', () => {
+  it('房主屏在客人回合：全桌按钮锁住，客人手牌只显示「不公开」不露牌名', () => {
+    const players = [seatPlayer(1, '房主甲', 2), seatPlayer(2, '客人甲', 0)];
+    players[1].hand = [{ id: 'secret-1', name: '暗牌一号', type: '粮草' } as never];
+    const engineState = {
+      version: 1, phase: 'playing', timelinePhase: 'ACTION', players, currentPlayerId: 2,
+      turn: 3, round: 2, deck: [], discardPile: [], drawState: null,
+      rngState: { s: 4242 }, metadata: { roomId: 'APPLOCK' },
+    } as unknown as EngineState;
+    act(() => {
+      useGameStore.setState({
+        isTestMode: true, phase: 'playing', turnPhase: 'main', playerCount: 2,
+        engineState, players, currentPlayerIndex: 1, currentRound: 2,
+        turnEndAsk: null, reactionWindow: null, pendingTurnTransition: null,
+        drawContext: null, revealedDrawCards: [],
+      } as Partial<ReturnType<typeof useGameStore.getState>>);
+    });
+    const connection = {
+      state: { role: 'host', selfId: 'host-1', name: '房主甲', roomCode: 'APPLOCK', phase: 'in-room', note: '', peers: [] },
+      leave: vi.fn(),
+      send: vi.fn(() => true),
+    };
+    attachRoom({
+      role: 'host', name: '房主甲', roomCode: 'APPLOCK', ticket: 'TK4TK4TK4TK4',
+      address: 'ws://x', url: 'ws://x/APPLOCK', connection: connection as never,
+    });
+    receiveSeatMap([
+      { peer: 'host-1', seat: 1, name: '房主甲' },
+      { peer: 'guest-1', seat: 2, name: '客人甲' },
+    ]);
+    const { container } = render(<App />);
+    expect((document.body.textContent ?? '')).toContain('现在轮到别人那一席');
+    expect((document.body.textContent ?? '')).toContain('不公开');
+    expect((document.body.textContent ?? '')).not.toContain('暗牌一号');
+    const locked = [...container.querySelectorAll('[style*="pointer-events: none"]')];
+    expect(locked.length).toBeGreaterThanOrEqual(3);
+  });
+});

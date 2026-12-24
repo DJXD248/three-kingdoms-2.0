@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import NetRoomBridge from './NetRoomBridge';
-import { attachRoom, bumpNetRoom, deliverHostAction, deliverHostDraft, deliverHostReady, detachRoom, getDraftList, getDraftProgress, getReadyTable, getSeatMap, getStartGate, type ActiveRoom } from '../network/netRoom';
+import { attachRoom, bumpNetRoom, deliverHostAction, deliverHostDraft, deliverHostReady, detachRoom, getDraftList, getDraftProgress, getReadyTable, getSeatMap, getStartGate, receiveGuestSnapshot, type ActiveRoom } from '../network/netRoom';
 import type { RoomConnection } from '../network/netSession';
 import type { EngineState } from '../core/GameState';
 import type { TurnEndAsk } from '../store/gameStoreTypes';
@@ -1023,5 +1023,44 @@ describe('NetRoomBridge：切片⑥ 按席派发的问窗题面', () => {
     const byLast = byPeer(last);
     expect((byLast.get('g-1')!.state as { ask?: unknown }).ask).toBeNull();
     expect((byLast.get('g-2')!.state as { ask?: unknown }).ask).toBeNull();
+  });
+});
+
+describe('NetRoomBridge：客机把房主快照镜像进自己的 store（2026-12-24 异地实测②）', () => {
+  it('客人收到指名快照 ⇒ 客机 store 的 phase / 局面跟着房主走；房主自己的 store 不受快照回灌', () => {
+    const sent: Record<string, unknown>[] = [];
+    const connection = {
+      state: {
+        role: 'guest' as const,
+        selfId: 'guest-1',
+        name: '客人甲',
+        roomCode: 'ROOMAA',
+        phase: 'in-room' as const,
+        note: '',
+        peers: [
+          { id: 'host-1', name: '房主甲', role: 'host' as const },
+          { id: 'guest-1', name: '客人甲', role: 'guest' as const },
+        ],
+      },
+      leave: vi.fn(),
+      send: (envelope: Record<string, unknown>) => { sent.push(envelope); return true; },
+    };
+    attachRoom({
+      role: 'guest',
+      name: '客人甲',
+      roomCode: 'ROOMAA',
+      ticket: 'ABCDEFGHJKLM',
+      address: 'ws://26.194.246.105:8787',
+      url: 'ws://26.194.246.105:8787/ROOMAA/guest-1?k=ABCDEFGHJKLM',
+      connection: connection as unknown as RoomConnection,
+    });
+    render(<NetRoomBridge />);
+    const state = engineState('playing');
+    act(() => {
+      receiveGuestSnapshot(state);
+    });
+    expect(useGameStore.getState().engineState).toBe(state);
+    expect(useGameStore.getState().phase).toBe('playing');
+    expect(sent).toHaveLength(0); // 客人不回灌、不发快照
   });
 });

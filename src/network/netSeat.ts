@@ -96,7 +96,7 @@ export function isMySeat(rows: NetSeatRow[] | null, peerId: string, seat: number
 // ── 编号：位置＋类型＋载荷摘要 ────────────────────────────────────────────
 
 /** FNV-1a（32 位）：零依赖、跨端逐字稳定的小摘要。只用来给按钮编号，不扛安全。 */
-function fnv1a(text: string): string {
+export function fnv1a(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i += 1) {
     h ^= text.charCodeAt(i);

@@ -250,7 +250,23 @@ export function createRelay() {
   /** 这一间房现在的人（没人住过就是 0）——容量与"身份号重了"两道检查都读它。 */
   const peersOf = (code) => rooms.get(code)?.peers ?? new Map();
 
+  /** 本机所有非回环 IPv4 的可达 ws 地址（Radmin 虚拟网卡也在其中）——房主生成邀请串用。 */
+  const localAddresses = (port) => Object.values(os.networkInterfaces()).flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal)
+    .map((i) => `ws://${i.address}:${port}`);
+
   const server = http.createServer((req, res) => {
+    // 房主浏览器同源之外专门开这一格：让大厅直接读到"别人连我这台机器"的真实地址，
+    // 免得邀请串里打包了 ws://127.0.0.1:8787，异地客人还得手动改。
+    if (req.url === '/addresses') {
+      res.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': '*',
+      });
+      const boundPort = typeof server.address() === 'object' && server.address() ? server.address().port : 8787;
+      res.end(JSON.stringify({ port: boundPort, addresses: localAddresses(boundPort) }));
+      return;
+    }
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end(
       '三国卡牌 联机传话程序正在运行。\n'
@@ -364,6 +380,7 @@ if (isMain) {
     console.log(`[传话程序] 已在端口 ${port} 传话中（只转发，不算牌）。`);
     console.log(`  自己这台机器的游戏里填：ws://127.0.0.1:${port}`);
     if (ips.length) console.log(`  别人连你这台机器时填：${ips.map((ip) => `ws://${ip}:${port}`).join('  或  ')}`);
+    console.log('  房主网页可自动读取可达地址：http://127.0.0.1:' + port + '/addresses');
     console.log('  关掉这个窗口就等于停掉传话。');
   });
   setInterval(() => {
