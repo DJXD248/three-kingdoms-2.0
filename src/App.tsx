@@ -51,6 +51,13 @@ export default function App() {
   const activeSeat = activeSeatForStage(phase, netPlayers, netActiveIndex, draftIndex);
   const seatLocked = viewSeat !== null && activeSeat !== null && activeSeat !== viewSeat
     && (phase === 'generalDraft' || phase === 'drawing' || phase === 'playing');
+  // K-18（2026-12-25）：本地单人局里 AI 那一席由 AI 司机自己操作，玩家既不能看它的手牌、
+  // 也不能替它点。本地热座全是真人 ⇒ 恒 false，逐字不动；联机已有 seatLocked，两把锁各管各的。
+  // 只锁画面与交互入口，引擎与 AI 司机照旧走同一条 store 动作线。
+  const aiTurnLocked = viewSeat === null && activeSeat !== null
+    && netPlayers.some(p => Number(p.id) === activeSeat && p.isAi === true)
+    && (phase === 'generalDraft' || phase === 'drawing' || phase === 'playing');
+  const viewLocked = seatLocked || aiTurnLocked;
   if (IS_AI_BATTLE_WINDOW) return <AiBattleWindow />;
 
   let content: React.ReactNode;
@@ -80,13 +87,13 @@ export default function App() {
       content = <FactionAssign />;
       break;
     case 'generalDraft':
-      content = <GeneralDraft seatLocked={seatLocked} />;
+      content = <GeneralDraft seatLocked={viewLocked} />;
       break;
     case 'drawing':
-      content = <UnifiedDraw seatLocked={seatLocked} />;
+      content = <UnifiedDraw seatLocked={viewLocked} />;
       break;
     case 'playing':
-      content = <GameBoard viewSeat={viewSeat} seatLocked={seatLocked} />;
+      content = <GameBoard viewSeat={viewSeat} seatLocked={viewLocked} />;
       break;
     case 'gameOver':
       content = <GameOverScreen />;
@@ -103,6 +110,10 @@ export default function App() {
       {hostLost ? (
         <div className="fixed top-0 inset-x-0 z-[70] px-4 py-2.5 text-center text-sm font-bold bg-red-950/95 text-red-100 border-b border-red-600/70">
           ⚠️ 房主已经断线（15 秒没收到他的任何消息）—— 这一局暂时停在这里，等房主回来，或退出房间重开一局。
+        </div>
+      ) : aiTurnLocked ? (
+        <div className="fixed top-0 inset-x-0 z-[60] px-4 py-2 text-center text-sm font-bold bg-cyan-950/95 text-cyan-100 border-b border-cyan-600/60">
+          🤖 AI 正在自己出牌 —— 这一席的手牌不公开，也不能替它操作，请等它走完。
         </div>
       ) : seatLocked ? (
         <div className="fixed top-0 inset-x-0 z-[60] px-4 py-2 text-center text-sm font-bold bg-amber-900/95 text-amber-100 border-b border-amber-600/60">

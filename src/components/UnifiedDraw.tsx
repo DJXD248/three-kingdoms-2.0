@@ -155,7 +155,7 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
         </div>
       )}
 
-      {seatLocked && (
+      {seatLocked && !aiDrawing && (
         <div className="rounded-lg border border-amber-600/40 bg-amber-950/40 px-6 py-3 text-center text-sm text-amber-200 mb-6">
           这一席不是我这台机器在坐 —— 等他自己在电脑上点，你这边只能看。
         </div>

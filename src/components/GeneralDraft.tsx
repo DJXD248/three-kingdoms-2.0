@@ -45,7 +45,8 @@ export default function GeneralDraft({ seatLocked = false }: { seatLocked?: bool
   }, [seatLocked, currentPlayer, draftGenerals, draftQunGenerals, selectedDraftGenerals, draftPlayerIndex]);
   if (!currentPlayer) return null;
 
-  const waiting = isWaitingForOthers(lastOwn !== null, seatLocked);
+  // K-18：本地 AI 征召不用「等待其他玩家」那套快照（那是联机交卷专用），直接锁住选将即可。
+  const waiting = isWaitingForOthers(lastOwn !== null, seatLocked) && currentPlayer?.isAi !== true;
   // 等待态把席位闸在"画不画"这一层收起来：卡片、已选栏、进度圆点都照自己那一席的原样画，
   // 但点选与交卷一律不发车（这一席的卷已经交了，再点只会换来房主一句拒话）。
   const locked = seatLocked && !waiting;
@@ -228,7 +229,7 @@ export default function GeneralDraft({ seatLocked = false }: { seatLocked?: bool
               : 'bg-gray-800/60 text-gray-600 cursor-not-allowed border border-gray-700/20'
           }`}
         >
-          {waiting ? WAITING_FOR_OTHERS_TEXT : locked ? '这一席是别人的，等他在自己电脑上选' : canConfirm ? '✓ 确认征召' : `选择10名将领（群势力1-3名，当前${qunCount}名）`}
+          {waiting ? WAITING_FOR_OTHERS_TEXT : locked ? (player.isAi ? '🤖 AI 正在自动征召，请稍候' : '这一席是别人的，等他在自己电脑上选') : canConfirm ? '✓ 确认征召' : `选择10名将领（群势力1-3名，当前${qunCount}名）`}
         </button>
       </div>
     </div>

@@ -46,6 +46,7 @@ describe('接线证人：App 真的换了这根轴', () => {
   it('「不是自己那一席就锁」这道闸本身没被放宽', () => {
     expect(app).toMatch(/viewSeat !== null && activeSeat !== null && activeSeat !== viewSeat/);
     expect(app).toMatch(/phase === 'generalDraft' \|\| phase === 'drawing' \|\| phase === 'playing'/);
-    expect(app).toMatch(/<GeneralDraft seatLocked=\{seatLocked\} \/>/);
+    expect(app).toMatch(/<GeneralDraft seatLocked=\{viewLocked\} \/>/);
+    expect(app).toMatch(/const viewLocked = seatLocked \|\| aiTurnLocked/);
   });
 });

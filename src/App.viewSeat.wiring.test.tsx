@@ -168,3 +168,84 @@ describe('联机席位闸：不是我这席的按钮不许点，手牌也不公�
     expect(locked.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+/** K-18 本地人机局：轮到第 2 席，它可以是 AI，也可以是真人（热座对照）。 */
+function installLocalTable(aiSeat: boolean) {
+  const players = [seatPlayer(1, '玩家甲', 2), seatPlayer(2, 'AI 乙', 0)];
+  players[1].isAi = aiSeat;
+  players[1].hand = [{ id: 'secret-1', name: '暗牌一号', type: '粮草' } as never];
+  const engineState = {
+    version: 1, phase: 'playing', timelinePhase: 'ACTION', players, currentPlayerId: 2,
+    turn: 3, round: 2, deck: [], discardPile: [], drawState: null,
+    rngState: { s: 4242 }, metadata: { roomId: 'APPAI18' },
+  } as unknown as EngineState;
+  act(() => {
+    useGameStore.setState({
+      isTestMode: true, phase: 'playing', turnPhase: 'main', playerCount: 2,
+      engineState, players, currentPlayerIndex: 1, currentRound: 2,
+      turnEndAsk: null, reactionWindow: null, pendingTurnTransition: null,
+      drawContext: null, revealedDrawCards: [],
+    } as Partial<ReturnType<typeof useGameStore.getState>>);
+  });
+}
+
+describe('本地 AI 席闸（K-18：AI 手牌不公开、不能替 AI 行动）', () => {
+  it('AI 回合：牌桌只给「不公开」牌背，交互区锁住，横幅是 AI 专属说法', () => {
+    installLocalTable(true);
+    const { container } = render(<App />);
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('🤖 AI 正在自己出牌');
+    expect(body).toContain('不公开');
+    expect(body).not.toContain('暗牌一号');
+    // 不能串味成联机那句「等他在自己电脑上点」。
+    expect(body).not.toContain('现在轮到别人那一席');
+    expect([...container.querySelectorAll('[style*="pointer-events: none"]')].length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('真人热座对照：同一局面换成真人，手牌照常公开、四区不锁', () => {
+    installLocalTable(false);
+    const { container } = render(<App />);
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('暗牌一号');
+    expect(body).not.toContain('不公开');
+    expect(body).not.toContain('AI 正在自己出牌');
+    expect([...container.querySelectorAll('[style*="pointer-events: none"]')]).toHaveLength(0);
+  });
+
+  it('抽卡阶段轮到 AI：只显示「正在决定抽卡」，抽卡按钮与联机提示都不出现', () => {
+    installLocalTable(true);
+    act(() => {
+      useGameStore.setState({
+        phase: 'drawing',
+        drawContext: {
+          reason: 'turnStart', playerId: 2, totalCards: 3, phaseAfter: 'playing',
+          subtitle: '回合开始抽卡',
+        },
+      } as Partial<ReturnType<typeof useGameStore.getState>>);
+    });
+    render(<App />);
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('AI 正在自己出牌');
+    expect(body).toContain('正在决定抽卡');
+    expect(body).not.toContain('这一席不是我这台机器在坐');
+    expect(body).not.toContain('抽取 3 张卡牌');
+  });
+
+  it('征召阶段轮到 AI：选将与确认全部锁住，不说「等待其他玩家」', () => {
+    installLocalTable(true);
+    act(() => {
+      useGameStore.setState({
+        phase: 'generalDraft', draftPlayerIndex: 1,
+        draftGenerals: [{ id: 'g-1', name: '将甲', faction: '魏', type: '武将', hp: 4, meleeAtk: 2, rangedAtk: 1, skills: [] }] as never,
+        draftQunGenerals: [], selectedDraftGenerals: [],
+      } as Partial<ReturnType<typeof useGameStore.getState>>);
+    });
+    render(<App />);
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('AI 正在自动征召');
+    expect(body).not.toContain('正在等待其他玩家完成征召');
+    expect(body).not.toContain('这一席是别人的，等他在自己电脑上选');
+    const candidate = [...document.querySelectorAll('button')].find(b => b.querySelector('h3')?.textContent === '将甲');
+    expect(candidate?.className).toContain('cursor-not-allowed');
+  });
+});

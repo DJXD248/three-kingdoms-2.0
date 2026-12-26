@@ -21,18 +21,21 @@ describe('App 的视角轴接线：牌桌拿到的那一格来自房间这一格
   it('牌桌拿到了 viewSeat，而且整个文件里没有任何一条裸的 <GameBoard />', () => {
     // 2026-11-11 真机反馈后多递了「这一席是不是别人的」那一格，形状随之变长；
     // 仍按整串钉死，不许退回只传视角那一版（那版＝房主还能替客人点）。
-    expect(app).toMatch(/<GameBoard viewSeat=\{viewSeat\} seatLocked=\{seatLocked\} \/>/);
+    expect(app).toMatch(/<GameBoard viewSeat=\{viewSeat\} seatLocked=\{viewLocked\} \/>/);
     // 裸的 `<GameBoard />`（后面直接跟 `/>`）＝这一刀要拆掉的那一形态。
     expect(app).not.toMatch(/<GameBoard\s*\/>/);
   });
 
   it('征召／抽卡／牌桌三处都拿到了同一道「不是我这席就不许点」的闸，且闸的算式没被简化掉', () => {
-    expect(app).toMatch(/<GeneralDraft seatLocked=\{seatLocked\} \/>/);
-    expect(app).toMatch(/<UnifiedDraw seatLocked=\{seatLocked\} \/>/);
-    expect(app).toMatch(/<GameBoard viewSeat=\{viewSeat\} seatLocked=\{seatLocked\} \/>/);
+    expect(app).toMatch(/<GeneralDraft seatLocked=\{viewLocked\} \/>/);
+    expect(app).toMatch(/<UnifiedDraw seatLocked=\{viewLocked\} \/>/);
+    expect(app).toMatch(/<GameBoard viewSeat=\{viewSeat\} seatLocked=\{viewLocked\} \/>/);
     // 三个条件缺一不可：没连上房间不拦、当前席取不到不拦、只在这三个动手阶段拦。
     expect(app).toMatch(/viewSeat !== null && activeSeat !== null && activeSeat !== viewSeat/);
     expect(app).toMatch(/phase === 'generalDraft' \|\| phase === 'drawing' \|\| phase === 'playing'/);
+    // K-18：这道闸另外合进了「本地 AI 席也不许点」，并集不放宽联机那一臂。
+    expect(app).toMatch(/const viewLocked = seatLocked \|\| aiTurnLocked/);
+    expect(app).toMatch(/p\.isAi === true/);
   });
 
   it('它的取数点是 netRoom 那一格（唯一持有者），并且跟着同一个订阅刷新', () => {
