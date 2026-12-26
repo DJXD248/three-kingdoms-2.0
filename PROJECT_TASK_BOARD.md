@@ -96,6 +96,11 @@
 
 ⧗销账 K-17｜凭据=跟踪文档 PROJECT_SKILL_CHANGE_TRACKING.md 已建档（7 枚逐卡逐格登记）；名单来源＝evidence/甲裁之后_老卡施工清单.xlsx 页签「甲一 7 枚·立刻能做」共 8 行（1 表头＋7 枚）逐行抄录，非猜测；7 枚＝shu_018 关平·龙吟／qun_015 陈宫·明策／wu_012 鲁肃·缔盟／wu_008 孙尚香·结姻／shu_012 卧龙诸葛亮·看破／wei_018 荀攸·奇策／qun_014 左慈·新生，id 逐个对过 src/data/generals.ts 的 createGeneral；原挂账引用的 .ai-battle/make-plan-xlsx.mjs 经 git log --all --source -- "*make-plan*" 证伪＝从未存在过，故改用现成权威表格；名单与 K-10 已脱钩登记（K-10 仍等业主挑解析器形状，本笔 src/ 零字节、未写任何 description／runtime）
 
+⧗挂账 K-18｜事=本地单人（人 vs AI）对局中，AI 回合仍把 AI 的真手牌画成牌面，且牌桌与抽卡动作未按 AI 席锁死，玩家理论上可替 AI 行动；业主裁定正常情况下既不能看见其他玩家手牌，也不能替 AI 玩家行动｜状态=待开工｜等谁=没人（口径已明；业主 2026-12-24 本轮只要求登记，本轮不动工）｜落点=src/App.tsx::联机＝我这台机器绑到的那一席，本地＝null｜下一步=等业主点单后再开工；动刀时把「非本席手牌遮蔽＋动手闸」从联机专属的 `seatLocked` 扩到「本地非人类席」，并核对 `ActionValidator` 不查 `isAi` 的现行约定与 AI 司机 700ms 节拍是否打架；⚠️与联机现象⑤（房主可见客机手牌）不是同一格，不可互相销账
+｜补充=（2026-12-24 业主截图登记：单人本地游戏回合「AI 均需」，屏幕底部手牌区直接显示 AI 手牌牌面；业主原话「我刚发现，我在完全单人的本地游戏里也可以看得到AI的手牌，只是AI操作太快，我不知道能不能替AI操作行动，正常情况下我应该不能看见其他玩家的手牌，也不能替AI玩家行动，请登记这个错误」。现场代码核查：`src/App.tsx:38,52` 的 `viewSeat` 在联机外恒 null ⇒ `seatLocked` 恒 false；`src/components/GameBoard.tsx:356-359,807-836` 的 `cp` 就是当前动手席，`seatLocked=false` 时逐张画真牌面；`src/rules/ActionValidator.ts:51-55` 只比 `playerId === currentPlayerId`，不查 `player.isAi`，故 AI 回合的 UI 按钮按「轮到谁」放行，可替 AI 点（AI 司机 700ms 一拍，窗口极短，业主尚未实测成功与否）。本轮零代码改动、不占版本号）
+
+⧗销账 K-18｜凭据=业主 2026-12-25 当轮口令「K-18 那个 AI 手牌问题先修了」；落字＝`src/App.tsx` 新增 `aiTurnLocked`（本地无联机房＋当前动手席 `isAi === true`＋征召/抽卡/牌桌三段），与联机 `seatLocked` 取并集 `viewLocked` 统一递给 `GeneralDraft`／`UnifiedDraw`／`GameBoard`，顶层横幅按 AI 席另给一句人话；`UnifiedDraw.tsx` 联机提示在 AI 抽卡时不重复出现；`GeneralDraft.tsx` 对 AI 席不走「等待其他玩家」快照、直接锁选将与交卷并显示 AI 专属文案。只锁画面与交互入口，`ActionValidator`／store 动作线／AI 司机／结算零字节改动，本地热座全真人恒 false、联机那一臂一字未放宽。新增 `App.viewSeat.wiring.test.tsx` 4 例屏幕证人（AI 回合「不公开」不露牌名＋四区锁＋AI 横幅、真人热座对照、AI 抽卡、AI 征召），三份源码逐字断言按 `viewLocked` 同步更新并补钉 `aiTurnLocked`；五闸＝check exit0／eslint exit0／build exit0（dist 2,389.64 kB、版本 2.9.40）／账本守卫 28/28 绿／全套 197 文件 2930 例（首跑 5 红：3 例源码断言已更新，2 例 SkillEditor.badges/skillBook 忙机并发超时，单跑 15/15 绿、无断言放宽），定向证人 18/18 绿；占版本号 `2.9.40`、标签 `v2.9.40`；同刀按预告搬 `2.9.28` 段进归档并重数段数
+
 ## 怎么改这一页
 
 - 新挂账＝加一行；办完＝在下面加一行 `⧗销账`（**挂账行不删**，删了就看不出这格曾经挂着）。

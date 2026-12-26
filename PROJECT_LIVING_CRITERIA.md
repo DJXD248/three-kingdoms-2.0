@@ -21,7 +21,7 @@
 
 ## 挂账状态地图（谁等谁 · 去哪儿读 · 下一步）
 
-- **这一节回答"还有什么没做完"**：开放 **8** 格／已销账 **10** 格。按状态汇总＝等业主 1 · 待两台机器 3 · 挂起 4。
+- **这一节回答"还有什么没做完"**：开放 **8** 格／已销账 **11** 格。按状态汇总＝等业主 1 · 待两台机器 3 · 挂起 4。
 - 它是 **`PROJECT_TASK_BOARD.md`** 的投影：那张表是**唯一可以手改**的挂账登记面，本页仍然一个字都不许手改。记号语法、字段清单、状态枚举、落点必须逐字命中，全由 `scripts/livingCriteriaTasks.mjs` 校验，不合格生成器直接非零退出。
 - **接手的人（或模型）只用这一节就能定今天干什么**：`状态＝等业主／待两台机器` 的格**不要自己动手**，`待开工／待收口／待复量／进行中` 的格照 `下一步` 开工。
 - `落点` 那一格给的是**该去读哪份文档的哪一句**（文件 · 逐字锚），比"见交接文档"可定位；判据原文仍在 §12，本表只保证指得到。
@@ -51,6 +51,7 @@
 | K-12 | 将领编辑器刀3「添加已有技能」选择器未开工 | 待开工 | commit 67ce494 feat(editor) K-12 添加已有技能；改动面 SkillEditor.tsx +215/-2；五闸读数 闸一exit0 闸二exit0零error 闸三17文件/278绿 闸四exit0成品2369KB 闸五AI演练exit0 真机E2E浏览器路径全绿；落地形状＝技能列表区搜索框（名字/将名/势力→下拉候选）＋深拷贝复制语义＋同名同内容签名合并；CI 待推远端（push 时刻 GitHub 链路断，登记先于推送） |
 | K-13 | 编辑器刀4 大模型档（界面填 API 地址＋密钥）未开工 | 待开工 | commit fab7f5a feat(editor) K-13 大模型档；6 files +473/-11（3 新建：llmClient.ts/useLlmConfig.ts/LlmSettings.tsx，3 改：SkillEditor/GeneralTextPanel/SkillTextPanel）；五闸读数 闸一exit0 闸二exit0零error 闸三17文件/278绿 闸四exit0成品2379KB 闸五AI演练exit0；密钥只活 React state 零持久化；开发者模式 gate 住；覆盖 GeneralTextPanel + SkillTextPanel 两边；边界用户放宽＝改写+尝试生成载荷草稿（仍离线反解过滤后才进） |
 | K-17 | 甲一 7 枚（老卡转档分档·卡面话与真效果一起换）具体是哪 7 张卡，至今没有任何跟踪文件登记，名单与 K-10 的解析器形状裁定脱钩、可先补齐 | 待开工 | 跟踪文档 PROJECT_SKILL_CHANGE_TRACKING.md 已建档（7 枚逐卡逐格登记）；名单来源＝evidence/甲裁之后_老卡施工清单.xlsx 页签「甲一 7 枚·立刻能做」共 8 行（1 表头＋7 枚）逐行抄录，非猜测；7 枚＝shu_018 关平·龙吟／qun_015 陈宫·明策／wu_012 鲁肃·缔盟／wu_008 孙尚香·结姻／shu_012 卧龙诸葛亮·看破／wei_018 荀攸·奇策／qun_014 左慈·新生，id 逐个对过 src/data/generals.ts 的 createGeneral；原挂账引用的 .ai-battle/make-plan-xlsx.mjs 经 git log --all --source -- "*make-plan*" 证伪＝从未存在过，故改用现成权威表格；名单与 K-10 已脱钩登记（K-10 仍等业主挑解析器形状，本笔 src/ 零字节、未写任何 description／runtime） |
+| K-18 | 本地单人（人 vs AI）对局中，AI 回合仍把 AI 的真手牌画成牌面，且牌桌与抽卡动作未按 AI 席锁死，玩家理论上可替 AI 行动；业主裁定正常情况下既不能看见其他玩家手牌，也不能替 AI 玩家行动 | 待开工 | 业主 2026-12-25 当轮口令「K-18 那个 AI 手牌问题先修了」；落字＝`src/App.tsx` 新增 `aiTurnLocked`（本地无联机房＋当前动手席 `isAi === true`＋征召/抽卡/牌桌三段），与联机 `seatLocked` 取并集 `viewLocked` 统一递给 `GeneralDraft`／`UnifiedDraw`／`GameBoard`，顶层横幅按 AI 席另给一句人话；`UnifiedDraw.tsx` 联机提示在 AI 抽卡时不重复出现；`GeneralDraft.tsx` 对 AI 席不走「等待其他玩家」快照、直接锁选将与交卷并显示 AI 专属文案。只锁画面与交互入口，`ActionValidator`／store 动作线／AI 司机／结算零字节改动，本地热座全真人恒 false、联机那一臂一字未放宽。新增 `App.viewSeat.wiring.test.tsx` 4 例屏幕证人（AI 回合「不公开」不露牌名＋四区锁＋AI 横幅、真人热座对照、AI 抽卡、AI 征召），三份源码逐字断言按 `viewLocked` 同步更新并补钉 `aiTurnLocked`；五闸＝check exit0／eslint exit0／build exit0（dist 2,389.64 kB、版本 2.9.40）／账本守卫 28/28 绿／全套 197 文件 2930 例（首跑 5 红：3 例源码断言已更新，2 例 SkillEditor.badges/skillBook 忙机并发超时，单跑 15/15 绿、无断言放宽），定向证人 18/18 绿；占版本号 `2.9.40`、标签 `v2.9.40`；同刀按预告搬 `2.9.28` 段进归档并重数段数 |
 
 ## 读数口径（本页自证，免得再吵）
 
