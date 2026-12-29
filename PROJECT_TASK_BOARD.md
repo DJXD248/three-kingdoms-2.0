@@ -101,6 +101,8 @@
 
 ⧗销账 K-18｜凭据=业主 2026-12-25 当轮口令「K-18 那个 AI 手牌问题先修了」；落字＝`src/App.tsx` 新增 `aiTurnLocked`（本地无联机房＋当前动手席 `isAi === true`＋征召/抽卡/牌桌三段），与联机 `seatLocked` 取并集 `viewLocked` 统一递给 `GeneralDraft`／`UnifiedDraw`／`GameBoard`，顶层横幅按 AI 席另给一句人话；`UnifiedDraw.tsx` 联机提示在 AI 抽卡时不重复出现；`GeneralDraft.tsx` 对 AI 席不走「等待其他玩家」快照、直接锁选将与交卷并显示 AI 专属文案。只锁画面与交互入口，`ActionValidator`／store 动作线／AI 司机／结算零字节改动，本地热座全真人恒 false、联机那一臂一字未放宽。新增 `App.viewSeat.wiring.test.tsx` 4 例屏幕证人（AI 回合「不公开」不露牌名＋四区锁＋AI 横幅、真人热座对照、AI 抽卡、AI 征召），三份源码逐字断言按 `viewLocked` 同步更新并补钉 `aiTurnLocked`；五闸＝check exit0／eslint exit0／build exit0（dist 2,389.64 kB、版本 2.9.40）／账本守卫 28/28 绿／全套 197 文件 2930 例（首跑 5 红：3 例源码断言已更新，2 例 SkillEditor.badges/skillBook 忙机并发超时，单跑 15/15 绿、无断言放宽），定向证人 18/18 绿；占版本号 `2.9.40`、标签 `v2.9.40`；同刀按预告搬 `2.9.28` 段进归档并重数段数
 
+⧗挂账 K-19｜事=v2.9.41 代码刀（af1bf26）带进两例类型检查红：CI #456 的 test (22)／(24) 两岗同败于 Type check（上一条 #455 双绿）；工作区同树复现 src/App.viewSeat.wiring.test.tsx 268,7 与 269,7 两例 error TS2322（connection.state.peers 字面量赋给 never 型字段），该文件运行时用例 11/11 仍绿、dist 联机测试包不受影响，坏的是类型闸｜状态=等业主｜等谁=业主（裁修不修、以什么版本修：占新版本号 2.9.42，或按 2.9.34 守卫刀先例走不占版本号修）｜落点=PROJECT_HANDOFF.md::App.viewSeat.wiring.test.tsx(268,7)｜下一步=业主口令后动刀：改对 peers 测试造值的类型、五闸全跑、按裁决占版本号或按守卫刀先例登记，推送并回填 CI
+
 ## 怎么改这一页
 
 - 新挂账＝加一行；办完＝在下面加一行 `⧗销账`（**挂账行不删**，删了就看不出这格曾经挂着）。
