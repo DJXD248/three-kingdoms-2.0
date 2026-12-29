@@ -17,6 +17,7 @@ import App from './App';
 import { useGameStore, type Player } from './store/gameStore';
 import type { General } from './data/generals';
 import type { EngineState } from './core/GameState';
+import type { NetPeer } from './network/netProtocol';
 import { attachRoom, detachRoom, receiveDraftList, receiveGuestSnapshot, receiveSeatMap } from './network/netRoom';
 
 function seatPlayer(id: number, name: string, poolSize: number): Player {
@@ -68,8 +69,10 @@ function installTwoSeatTable() {
 }
 
 function attachGuestRoom(selfId: string) {
+  // K-19：桩里的空数组必须标 NetPeer[]，裸 [] 会被推成 never[]，随后
+  // installGuestOpening 给 peers 赋值就是两例 TS2322（CI #456 两 test 岗现场红）。
   const connection = {
-    state: { role: 'guest', selfId, name: '客人', roomCode: 'APPVIEWS', phase: 'in-room', note: '', peers: [] },
+    state: { role: 'guest', selfId, name: '客人', roomCode: 'APPVIEWS', phase: 'in-room', note: '', peers: [] as NetPeer[] },
     leave: vi.fn(),
     send: vi.fn(() => true),
   };
