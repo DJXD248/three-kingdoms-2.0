@@ -51,13 +51,25 @@ function action(type: ActionType, seat: number, payload?: unknown): GameAction {
   return createAction(type, seat, payload);
 }
 
-function drawPayload(state: GameState): Record<string, unknown> | undefined {
-  const draw = state.engineState.drawState;
-  if (!draw) return undefined;
-  const player = state.engineState.players.find(p => p.id === draw.playerId);
+/**
+ * ⚠️ 载荷形状必须与房主开清单的那套枚举（`rules/legalActions.ts` 的 `getLegalActions`）**逐字一致**。
+ * 清单编号是「动作类型＋载荷」的摘要（`netSeat.canonicalPayload`），多一个字段、少一个字段都对不上号：
+ * 对不上 ⇒ 这一步既不上线也不在本地执行，客机那颗按钮就像没点过一样。
+ *
+ * 2026-12-29 两端 2.9.41 复测（业主原话「客机端会不断被要求重复抽卡：抽卡完成后又重新进入抽卡界面，
+ * 循环往复」）：这里原先照抄了**本机**发动作的写法（`engineSteps` 的 `executeCanonicalDraw`／`confirmDrawStep`
+ * 都带一个 `reason`），而房主清单里的抽卡三步是 `getLegalActions` 那一版——
+ * `DRAW` 只有 `fromGeneralPool`／`fromCardPool` 两个数、`CONFIRM_DRAW` 与 `RESOLVE_BASE_LOSS` 不带载荷。
+ * 于是客机每一次「抽取」都在清单里找不到自己的编号，`executeDraw` 返回 false，画面退回抽卡前那一屏。
+ * 这一层只认清单那一版；两边是否仍一致由 `guestActionBridge.test.ts` 拿**真实探针**算出的清单钉着。
+ */
+function drawSplit(s: GameState): { maxFromPool: number; total: number } | null {
+  const draw = s.engineState.drawState;
+  if (!draw) return null;
+  const player = s.engineState.players.find(p => p.id === draw.playerId);
   const total = Math.max(0, Math.floor(draw.totalCards));
   const maxFromPool = Math.min(total, Array.isArray(player?.generalPool) ? player!.generalPool.length : 0);
-  return { fromGeneralPool: maxFromPool, reason: draw.reason };
+  return { maxFromPool, total };
 }
 
 /** 把客机那十四个入口临时包起来；返回还原函数，断线/卸载即摘掉。 */
@@ -82,19 +94,18 @@ export function installGuestActionBridge(): () => void {
   };
 
   wrap('executeDraw', (fromPool: number) => {
-    const s = store.getState();
-    const p = drawPayload(s);
-    if (!p) return null;
-    const total = Math.max(0, Math.floor(s.engineState.drawState?.totalCards ?? 0));
-    const requestedGeneral = Math.min(Math.max(0, Math.floor(fromPool)), Number(p.fromGeneralPool) || 0);
+    const split = drawSplit(store.getState());
+    if (!split) return null;
+    const requestedGeneral = Math.min(Math.max(0, Math.floor(fromPool)), split.maxFromPool);
+    // 与清单同一版：只有两个数，不带 reason。
     return action('DRAW', getMyNetSeat() ?? 0, {
       fromGeneralPool: requestedGeneral,
-      fromCardPool: total - requestedGeneral,
-      reason: p.reason,
+      fromCardPool: split.total - requestedGeneral,
     });
   }, true);
-  wrap('confirmDraw', () => action('CONFIRM_DRAW', getMyNetSeat() ?? 0, { reason: store.getState().drawContext?.reason }), false);
-  wrap('resolvePendingDrawLoss', () => action('RESOLVE_BASE_LOSS', getMyNetSeat() ?? 0, { reason: store.getState().drawContext?.reason }), false);
+  // 与清单同一版：这两步不带载荷。
+  wrap('confirmDraw', () => action('CONFIRM_DRAW', getMyNetSeat() ?? 0), false);
+  wrap('resolvePendingDrawLoss', () => action('RESOLVE_BASE_LOSS', getMyNetSeat() ?? 0), false);
   wrap('deployGeneral', (general: General, slot: number, consumeCards: (General | GameCard)[]) =>
     action('DEPLOY_GENERAL', getMyNetSeat() ?? 0, { general, slot, consumeCards }), true);
   wrap('moveGeneral', (generalId: string, target: Position, consumeCard?: General | GameCard) =>

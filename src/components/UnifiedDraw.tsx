@@ -1,13 +1,18 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { factionColors, General } from '../data/generals';
 import { GameCard } from '../data/cards';
+import { MIRRORED_DRAW_PENDING_MS, MIRRORED_DRAW_PENDING_TEXT, MIRRORED_DRAW_TIMEOUT_TEXT, mirroredDrawnCards } from './mirroredDraw';
 
 function isGen(c: General | GameCard): c is General {
   return !!c && typeof c === 'object' && 'skills' in c;
 }
 
-export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boolean } = {}) {
+/**
+ * `mirrored`＝这一席是联机客人：抽卡这一步不在这台机器上执行，而是交给房主，下一份快照才把结果送回来
+ * （App 按「当前房间里的身份是不是客人」递进来；本地热座、房主那台机器、不传 ⇒ false，行为一字未变）。
+ */
+export default function UnifiedDraw({ seatLocked = false, mirrored = false }: { seatLocked?: boolean; mirrored?: boolean } = {}) {
   const players = useGameStore(s => s.players);
   const drawContext = useGameStore(s => s.drawContext);
   const revealedDrawCards = useGameStore(s => s.revealedDrawCards);
@@ -21,12 +26,24 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
   const [fromPool, setFromPool] = useState(-1); // -1 = not initialized yet
   const [drawn, setDrawn] = useState(false);
   const [animating, setAnimating] = useState(false);
+  // 客机镜像席专用（`mirrored`）：点「抽取」那一刻这一席手牌有几张——快照把手牌补长后，多出来的尾部就是这一抽。
+  const [handSizeBeforeDraw, setHandSizeBeforeDraw] = useState<number | null>(null);
+  // 客机镜像席专用：等房主那一步等到上限仍没等到牌 ⇒ 退回抽卡前那一屏，并把原因写在屏上。
+  const [mirrorTimeout, setMirrorTimeout] = useState(false);
+  const mirrorTimer = useRef<number | null>(null);
+  const clearMirrorTimer = () => {
+    if (mirrorTimer.current !== null) window.clearTimeout(mirrorTimer.current);
+    mirrorTimer.current = null;
+  };
 
   // Hooks must always run in the same order. Reset draw UI state only when a
   // draw session actually changes; this keeps phase transitions from causing
   // a conditional-hook runtime failure. The reset logic calls setState, so it
   // lives inside an effect event (exempt from the set-state-in-effect rule).
   const resetDrawUI = useEffectEvent(() => {
+    clearMirrorTimer();
+    setHandSizeBeforeDraw(null);
+    setMirrorTimeout(false);
     if (!drawContext) {
       setFromPool(-1);
       setDrawn(false);
@@ -46,6 +63,9 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
     const id = requestAnimationFrame(() => resetDrawUI());
     return () => cancelAnimationFrame(id);
   }, [drawContext?.playerId, drawContext?.reason, drawContext?.totalCards, drawContext?.baseLossPending]);
+
+  // 客机镜像席那枚「等房主」定时器不许活过这一屏：卸载时撤掉，免得它回头改一屏已经不存在的状态。
+  useEffect(() => () => clearMirrorTimer(), []);
 
   useEffect(() => {
     if (seatLocked) return;
@@ -71,8 +91,23 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
     if (seatLocked) return;
     setAnimating(true);
     setTimeout(() => {
+      // `player` 是这一帧渲染时读到的那一份 ⇒ 这里的 hand.length 就是抽卡前的张数（本机执行也改不到它）。
+      const handBeforeDraw = player.hand.length;
       const success = executeDraw(actualFromPool, fromDeck);
       if(success){
+        if (mirrored) {
+          setHandSizeBeforeDraw(handBeforeDraw);
+          setMirrorTimeout(false);
+          clearMirrorTimer();
+          mirrorTimer.current = window.setTimeout(() => {
+            mirrorTimer.current = null;
+            // 到上限时再读一次店里的手牌：牌其实已经到了就什么都不做（那一屏已经画着结果）。
+            const handNow = useGameStore.getState().players.find(p => p.id === player.id)?.hand.length ?? 0;
+            if (handNow > handBeforeDraw) return;
+            setDrawn(false);
+            setMirrorTimeout(true);
+          }, MIRRORED_DRAW_PENDING_MS);
+        }
         setDrawn(true);
       } else {
         setDrawn(false);
@@ -86,7 +121,10 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
     confirmDraw();
   };
 
-  const drawnCards = drawn ? revealedDrawCards.filter(Boolean) : [];
+  // 本机那一臂逐字未动：仍读 store 的 `revealedDrawCards`。客机镜像席改从自己手牌的尾部认（见 `mirroredDraw`）。
+  const drawnCards = drawn
+    ? (mirrored ? mirroredDrawnCards(player.hand, handSizeBeforeDraw) : revealedDrawCards).filter(Boolean)
+    : [];
 
   // Titles & icons by reason
   const reasonConfig = {
@@ -190,6 +228,9 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
       {/* Selection UI — before draw */}
       {!seatLocked && !drawn && !animating && !aiDrawing && !drawContext.baseLossPending && total > 0 && (
         <div className="w-full max-w-md px-6 animate-fadeIn">
+          {mirrored && mirrorTimeout && (
+            <p role="status" className="text-center text-amber-300/80 text-sm mb-3">{MIRRORED_DRAW_TIMEOUT_TEXT}</p>
+          )}
           <div className="bg-black/50 border border-amber-800/30 rounded-xl p-6 mb-6">
             <p className="text-center text-amber-400/60 text-sm mb-4">自由分配抽取来源</p>
             <div className="mb-4 rounded-lg border border-amber-700/30 bg-amber-900/10 px-4 py-2 text-center">
@@ -245,8 +286,16 @@ export default function UnifiedDraw({ seatLocked = false }: { seatLocked?: boole
         </div>
       )}
 
+      {/* 客机镜像席：这一步已交给房主，牌还在路上——先写一句「正在等」，不写「抽取了 0 张卡」，也不给确认钮。 */}
+      {!seatLocked && drawn && !animating && mirrored && drawnCards.length === 0 && (
+        <div className="text-center animate-pulse" role="status">
+          <div className="text-6xl mb-4">{cfg.icon}</div>
+          <p className="text-amber-300 text-lg">{MIRRORED_DRAW_PENDING_TEXT}</p>
+        </div>
+      )}
+
       {/* Result UI — after draw */}
-      {!seatLocked && drawn && !animating && (
+      {!seatLocked && drawn && !animating && !(mirrored && drawnCards.length === 0) && (
         <div className="w-full max-w-3xl px-6 animate-fadeIn">
           <p className="text-center text-amber-400 mb-4 text-sm">抽取了 {drawnCards.length} 张卡</p>
           <div className="flex gap-3 justify-center flex-wrap mb-8">

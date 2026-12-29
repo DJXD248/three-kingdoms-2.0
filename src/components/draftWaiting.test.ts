@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isWaitingForOthers, WAITING_FOR_OTHERS_TEXT } from './draftWaiting';
+import { isOthersPickingBeforeMine, isWaitingForOthers, OTHERS_DRAFT_HIDDEN_TEXT, WAITING_FOR_OTHERS_TEXT } from './draftWaiting';
 
 const readSrc = (...p: string[]) => readFileSync(join(process.cwd(), 'src', ...p), 'utf8');
 
@@ -31,5 +31,27 @@ describe('联机征召等待态的共用口径', () => {
       expect(src).not.toContain("'正在等待其他玩家完成征召'");
     }
     expect(readSrc('components', 'draftWaiting.ts')).toContain("'正在等待其他玩家完成征召'");
+  });
+
+  it('「别人先挑」那句提示逐字就是这一句（2026-12-29 复测回归）', () => {
+    expect(OTHERS_DRAFT_HIDDEN_TEXT).toBe('这一席的候选将领不公开');
+  });
+
+  it('只有「被挡住＋自己从没轮到过＋不是 AI 席」才算别人那一席在挑', () => {
+    // 客机先挑、自己还没轮到 ⇒ store 里是别人的名单，一张牌也不上屏。
+    expect(isOthersPickingBeforeMine(false, true, false)).toBe(true);
+    // 轮到自己这一席：照常挑，不遮。
+    expect(isOthersPickingBeforeMine(false, false, false)).toBe(false);
+    // 自己交过卷 ⇒ 走「正在等待」那一格（照自己快照画），不走遮蔽。
+    expect(isOthersPickingBeforeMine(true, true, false)).toBe(false);
+    // 本地 AI 席在挑 ⇒ 仍按 K-18 的老样子锁选将，不整屏遮蔽。
+    expect(isOthersPickingBeforeMine(false, true, true)).toBe(false);
+  });
+
+  it('房主屏挂上了这把判据与这句话，字面只写在一个地方', () => {
+    const src = readSrc('components', 'GeneralDraft.tsx');
+    expect(src).toContain('isOthersPickingBeforeMine(');
+    expect(src).toContain('OTHERS_DRAFT_HIDDEN_TEXT');
+    expect(readSrc('components', 'draftWaiting.ts')).toContain("'这一席的候选将领不公开'");
   });
 });

@@ -28,7 +28,11 @@ describe('App 的视角轴接线：牌桌拿到的那一格来自房间这一格
 
   it('征召／抽卡／牌桌三处都拿到了同一道「不是我这席就不许点」的闸，且闸的算式没被简化掉', () => {
     expect(app).toMatch(/<GeneralDraft seatLocked=\{viewLocked\} \/>/);
-    expect(app).toMatch(/<UnifiedDraw seatLocked=\{viewLocked\} \/>/);
+    // 2026-12-29 两端 2.9.41 复测：抽卡屏多递了「这一席是不是客机镜像」那一格（客机抽卡由房主执行，
+    // 下一份快照才把抽到的牌送回来）。席位闸那一格照旧，整串仍钉死。
+    expect(app).toMatch(/<UnifiedDraw seatLocked=\{viewLocked\} mirrored=\{isGuest\} \/>/);
+    // 只传席位闸的那一版＝这一刀要拆掉的形态（那一版客机抽完永远读不到自己抽到了什么）。
+    expect(app).not.toMatch(/<UnifiedDraw seatLocked=\{viewLocked\} \/>/);
     expect(app).toMatch(/<GameBoard viewSeat=\{viewSeat\} seatLocked=\{viewLocked\} \/>/);
     // 三个条件缺一不可：没连上房间不拦、当前席取不到不拦、只在这三个动手阶段拦。
     expect(app).toMatch(/viewSeat !== null && activeSeat !== null && activeSeat !== viewSeat/);

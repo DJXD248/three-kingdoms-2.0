@@ -109,7 +109,8 @@ export default function App() {
         : <GeneralDraft seatLocked={viewLocked} />;
       break;
     case 'drawing':
-      content = <UnifiedDraw seatLocked={viewLocked} />;
+      // 客人那一席的抽卡由房主执行（客机只发编号），`mirrored` 让这一屏按镜像的方式认「这一抽抽到了什么」。
+      content = <UnifiedDraw seatLocked={viewLocked} mirrored={isGuest} />;
       break;
     case 'playing':
       content = <GameBoard viewSeat={viewSeat} seatLocked={viewLocked} />;

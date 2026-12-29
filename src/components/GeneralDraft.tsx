@@ -3,7 +3,7 @@ import { useGameStore } from '../store/gameStore';
 import { factionColors, General } from '../data/generals';
 import { identitiesOf, identityOf, lockKeyOf, QUN_FACTION } from '../domain/identity';
 import { draftQuotaBlockFor } from '../domain/draftQuota';
-import { isWaitingForOthers, WAITING_FOR_OTHERS_TEXT } from './draftWaiting';
+import { isOthersPickingBeforeMine, isWaitingForOthers, OTHERS_DRAFT_HIDDEN_TEXT, WAITING_FOR_OTHERS_TEXT } from './draftWaiting';
 
 export default function GeneralDraft({ seatLocked = false }: { seatLocked?: boolean } = {}) {
   const players = useGameStore(s => s.players);
@@ -46,10 +46,14 @@ export default function GeneralDraft({ seatLocked = false }: { seatLocked?: bool
   if (!currentPlayer) return null;
 
   // K-18：本地 AI 征召不用「等待其他玩家」那套快照（那是联机交卷专用），直接锁住选将即可。
-  const waiting = isWaitingForOthers(lastOwn !== null, seatLocked) && currentPlayer?.isAi !== true;
+  const aiSeat = currentPlayer?.isAi === true;
+  const waiting = isWaitingForOthers(lastOwn !== null, seatLocked) && !aiSeat;
   // 等待态把席位闸在"画不画"这一层收起来：卡片、已选栏、进度圆点都照自己那一席的原样画，
   // 但点选与交卷一律不发车（这一席的卷已经交了，再点只会换来房主一句拒话）。
   const locked = seatLocked && !waiting;
+  // 2026-12-29 两端 2.9.41 复测：客机那一席先挑、自己还没轮到过 ⇒ 手里没有本席快照，
+  // 此时 store 里的候选与已选是**别人私有的名单**，一张牌也不许上屏（只报进度，判据见 draftWaiting）。
+  const othersPicking = isOthersPickingBeforeMine(lastOwn !== null, seatLocked, aiSeat);
   const shown = waiting && lastOwn
     ? lastOwn
     : {
@@ -142,22 +146,39 @@ export default function GeneralDraft({ seatLocked = false }: { seatLocked?: bool
           <span className="text-amber-400/80 text-sm">
             已选 <strong className="text-amber-200">{totalCount}</strong>/10
           </span>
-          <span className="text-sm" style={{ color: factionColors[player.faction!] }}>
-            {player.faction}: <strong>{mainCount}</strong>
-          </span>
-          <span className="text-sm" style={{ color: factionColors['群'] }}>
-            群: <strong>{qunCount}</strong>/1-3
-          </span>
+          {/* 别人那一席先挑时只报总进度：势力拆分与「至少 1 名群将」那句提示说的是对方的名单构成，不画。 */}
+          {!othersPicking && (
+            <>
+              <span className="text-sm" style={{ color: factionColors[player.faction!] }}>
+                {player.faction}: <strong>{mainCount}</strong>
+              </span>
+              <span className="text-sm" style={{ color: factionColors['群'] }}>
+                群: <strong>{qunCount}</strong>/1-3
+              </span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-1 text-[10px] text-amber-500/50">
-          {conflictCount > 0 && <span className="text-red-400">⚠ {conflictCount}张卡与同座其他卡身份冲突（旧档共存，仅提示不改写）</span>}
-          {totalCount < 10 && qunCount === 0 && <span>⚠ 至少选择1名群势力将领</span>}
-          {qunCount > 3 && <span className="text-red-400">⚠ 群势力最多3名</span>}
+          {!othersPicking && conflictCount > 0 && <span className="text-red-400">⚠ {conflictCount}张卡与同座其他卡身份冲突（旧档共存，仅提示不改写）</span>}
+          {!othersPicking && totalCount < 10 && qunCount === 0 && <span>⚠ 至少选择1名群势力将领</span>}
+          {!othersPicking && qunCount > 3 && <span className="text-red-400">⚠ 群势力最多3名</span>}
         </div>
       </div>
 
       {/* Draft cards area */}
       <div className="flex-1 overflow-auto px-6 py-4">
+        {othersPicking ? (
+          /* 这一刻挑将的那一席坐在别的电脑上：候选与已选都是那一席私有的，这里只写进度那一句。 */
+          <div className="flex flex-col items-center justify-center text-center px-6 py-16 animate-fadeIn" data-testid="others-draft-hidden">
+            <div className="text-5xl mb-4">🂠</div>
+            <p className="text-xl font-black text-amber-200 mb-2">{OTHERS_DRAFT_HIDDEN_TEXT}</p>
+            <p className="text-sm text-amber-400/70 mb-1">
+              第 {Number(player.id)} 席 {player.name} 正在自己的电脑上挑将（已选 {totalCount}/10）。
+            </p>
+            <p className="text-xs text-amber-500/50">能选哪些将领、已经挑了谁，都不上这一屏；这一席挑完才轮到下一席。</p>
+          </div>
+        ) : (
+          <>
         {/* Main faction */}
         <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: factionColors[player.faction!] }} />
@@ -195,11 +216,18 @@ export default function GeneralDraft({ seatLocked = false }: { seatLocked?: bool
             />
           ))}
         </div>
+          </>
+        )}
       </div>
 
       {/* Bottom panel - selected generals + confirm */}
       <div className="border-t border-amber-800/30 bg-black/40 px-6 py-3 flex-shrink-0">
         <div className="flex items-center gap-2 mb-2.5 overflow-x-auto">
+          {othersPicking ? (
+            /* 已选栏逐个写着将名 ⇒ 别人那一席先挑时同样不画，只留一句。 */
+            <span className="text-amber-500/60 text-xs">🂠 {OTHERS_DRAFT_HIDDEN_TEXT}——这一屏只报进度</span>
+          ) : (
+            <>
           <span className="text-amber-400/60 text-xs font-bold flex-shrink-0">已选:</span>
           {selected.length === 0 && (
             <span className="text-amber-500/30 text-xs">点击将领卡片进行选择</span>
@@ -219,6 +247,8 @@ export default function GeneralDraft({ seatLocked = false }: { seatLocked?: bool
               {g.name} ✕
             </button>
           ))}
+            </>
+          )}
         </div>
         <button
           onClick={() => !waiting && confirmDraft()}
