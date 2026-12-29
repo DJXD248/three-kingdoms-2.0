@@ -105,6 +105,12 @@
 
 ⧗销账 K-19｜凭据=业主 2026-12-29 当轮逐字「按守卫刀先例不占版本号修」；修复提交 5c8b269（1 file +4/−1＝App.viewSeat.wiring.test.tsx 桩 attachGuestRoom 裸空数组补标 [] as NetPeer[]＋引入 type NetPeer＋两行防回退注释，生产代码零字节）；五闸读数 闸一 check exit0 两例 TS2322 消失／闸二 eslint exit0／闸三 test:coverage 197 文件 2933 例 2932 过＋1 例 SkillEditor.skillBook④ 忙机 Excel 往返超时（在册 B5 同形状，该文件单跑 5/5 绿、无断言放宽）／闸四 build exit0 成品 dist/index.html 2,389,653 B md5 2549f3403998f176da8131772e16fe0a 与修前逐字节相同（无版本号升级、无标签、既有标签不重指）／账本重投影＋守卫 28/28 绿；两锚没跑（判级 B）；CI 读数单点＝PROJECT_HANDOFF.md §9「2026-12-29 K-19 修刀轮」块
 
+⧗挂账 K-20｜事=2.9.41 两台真机联机复测暴露两缺陷：①主机端能看到客机端的征召将领画面，主机直接得知客机本局可用将领；②进入对局后客机被不断要求重复抽卡（抽完又回抽卡界面，无限循环）｜状态=待开工｜等谁=业主（2026-12-30 已点单排查并修复）｜落点=src/components/draftWaiting.ts::isOthersPickingBeforeMine｜下一步=按业主点单开修：①显示层遮蔽（2.9.39 手牌遮蔽同一先例）②桥载荷对齐房主清单枚举；修完五闸＋B 级单轮两锚，占版本 2.9.42 出新测试包
+
+⧗销账 K-20｜凭据=业主 2026-12-30 当轮口令（逐字「请排查并修复：①主机端能看到客机端的征召将领画面…②进入对局后，客机端会不断被要求重复抽卡…」）；修复提交 222a8b6（13 files＝6 src＋5 test＋2 版本号，+482/−38，占版本 2.9.42、标签 v2.9.42）。根因①＝骰子把客机排先手时主机 lastOwn 为 null、GeneralDraft 照 store 当下那一席整屏画出，修法＝draftWaiting.isOthersPickingBeforeMine＋别人先挑候选区换 others-draft-hidden 遮蔽屏（「这一席的候选将领不公开」，势力拆分/警示行/已选栏不画只报进度；AI 席不遮蔽、本地热座不变，房主内存仍持真值）；根因②＝客机桥 DRAW 载荷多带 reason 与房主清单两整数形状对不上、清单编号 fnv1a 查无此键⇒抽取不上线也不本地执行退回循环，修法＝桥照清单形状发（DRAW 两个数、CONFIRM_DRAW/RESOLVE_BASE_LOSS 无载荷）＋真实探针测试钉两边逐字一致＋mirroredDraw.ts 手牌尾部认牌（UnifiedDraw mirrored prop：牌未同步「正在等」、10s 超时退回可重点）。五闸读数 闸一 check exit0／闸二 eslint exit0／闸三 test:coverage 定稿趟二全绿 199 文件 2944/2944 退出码0（趟一 2943 过＋1 例 SkillEditor.skillBook④ 忙机超时单跑 5/5 绿；覆盖率 78.35/71.7/74.67/82.23）／闸四 build exit0 成品 2,391,407 B md5 c8a606bae52be4c0336aeebcdd06f64d／闸五 ai-battle 默认两池 VIOLATIONS=0（官方 {3,7} DIY {4,6}）；账本重投影＋守卫 28/28 绿；B 级单轮两锚＝样本 {91,209} B24 逐字同、官方 {90,210} 与 B26 {86,214} 不同但改前树 0bb2617 复量同值＝既有漂移不换锚；CI 读数单点＝PROJECT_HANDOFF.md §9「2026-12-30 轮」块；新测试包 三国卡牌_联机测试包_v2.9.42.zip（K-06 须两端 2.9.42 重测后才销账）
+
+⧗挂账 K-21｜事=2.9.42 修复审计带出的联机桥两个覆盖差缺口（既有缺陷、本轮未修）：①客机出牌自选消耗哪张牌（换一张／调顺序）不在房主清单枚举里⇒静默无效（按 deploy 规范顺序能命中、换一张不命中，实测过）；②RESOLVE_BASE_LOSS 不在 drawing 阶段清单枚举里（该阶段只有 DRAW{0,0}＋CONFIRM_DRAW）⇒客机牌池抽干、回合开始要交基本损失时卡死在营地失体力面板（实测证实；2.9.42 载荷修复对它是必要非充分，行为与修前持平）｜状态=等业主｜等谁=业主（裁修不修、以什么版本修）｜落点=src/rules/legalActions.ts::tryPush('DRAW', { fromGeneralPool: generals, fromCardPool: total - generals });｜下一步=业主口令后动刀：补清单枚举＋桥侧对齐＋测试钉两端一致，五闸＋锚按判级跑；⚠️动清单枚举属 A 级锚判据候选（合法性层），届时按 A 级两轮＋cmp 执行
+
 ## 怎么改这一页
 
 - 新挂账＝加一行；办完＝在下面加一行 `⧗销账`（**挂账行不删**，删了就看不出这格曾经挂着）。
