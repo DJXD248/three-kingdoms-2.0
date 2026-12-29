@@ -192,7 +192,7 @@ describe('本席交卷后等别席：整屏不动，只换底部那颗钮', () =
 describe('与本地版式同源的接线证人', () => {
   const stage = readSrc('components', 'GuestDraftStage.tsx');
   const local = readSrc('components', 'GeneralDraft.tsx');
-  const lobby = readSrc('components', 'OnlineLobby.tsx');
+  const app = readSrc('App.tsx');
 
   it('卡片直接复用本地那枚，不另画一套', () => {
     expect(local).toContain('export function DraftCard(');
@@ -207,10 +207,10 @@ describe('与本地版式同源的接线证人', () => {
     }
   });
 
-  it('联网浮层在征召这一段换的是整屏，不是小面板', () => {
-    expect(lobby).toContain("guestPhase === 'generalDraft'");
-    expect(lobby).toContain('<GuestDraftStage');
-    expect(lobby).toContain('onPick={sendDraftPick}');
-    expect(lobby).toContain('onConfirm={sendDraftConfirm}');
+  it('征召这一段换的是整屏（住 App 最外层，不随主菜单卸载），交回走同一根出口', () => {
+    expect(app).toContain("case 'generalDraft':");
+    expect(app).toContain('<GuestDraftStage');
+    expect(app).toContain('onPick={sendGuestDraftPick}');
+    expect(app).toContain('onConfirm={sendGuestDraftConfirm}');
   });
 });

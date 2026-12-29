@@ -446,6 +446,36 @@ export function deliverHostDraft(msg: IncomingDraft): boolean {
   return true;
 }
 
+/**
+ * 客人交回一次点将／交卷的**唯一出口**（与上面那根 `deliverHostDraft` 反方向）。
+ *
+ * 2026-12-29 异地实测：客人的开局／征召画面原先只挂在大厅弹窗里，而房主一开局
+ * 客机主界面切出主菜单，弹窗连带卸载，客人就掉回本地那套可点击的骰子／征召屏，
+ * 自己另摇一次骰子、又看不到房主指名发来的候选名单。把那几屏抬到 App 最外层之后，
+ * 交回动作也得跟着搬到不由弹窗决定生死的地方——这里只读「当前房间＋房主指名给我的那一帧」，
+ * 发的仍只有席位与位置编号，与 `OnlineLobby` 里那两颗按钮完全同一口径。
+ */
+function guestDraftTarget(): { from: string; to: string; seat: number } | null {
+  if (!active || active.role !== 'guest' || !draftList) return null;
+  const host = active.connection.state.peers.find((p) => p.role === 'host');
+  if (!host) return null;
+  return { from: active.connection.state.selfId, to: host.id, seat: draftList.seat };
+}
+
+export function sendGuestDraftPick(key: string): boolean {
+  const target = guestDraftTarget();
+  if (!target) return false;
+  active!.connection.send({ t: 'draftpick', ...target, key });
+  return true;
+}
+
+export function sendGuestDraftConfirm(): boolean {
+  const target = guestDraftTarget();
+  if (!target) return false;
+  active!.connection.send({ t: 'draftconfirm', ...target });
+  return true;
+}
+
 /** 名册或连线状态变了（谁进来、谁走了）⇒ 让房主侧的接线重新对齐。这里不搬运局面。 */
 export function bumpNetRoom(): void {
   // 准备表还没上墙时，闸门那句"还等谁"读的就是名册——名册一动它得跟着动（房主侧接线随后会把表算出来）。

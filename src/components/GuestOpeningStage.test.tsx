@@ -71,24 +71,27 @@ describe('客人屏上的开局全屏画面', () => {
 
 /**
  * 接线证人：客人那屏必须真的切到这块全屏画面，否则界面组件写得再像，
- * 客人还是一直停在那块小浮层上（2026-11-11 真机「客机没有画面变化」的原样）。
+ * 客人还是一直停在能自己摇骰子的本地画面上（2026-11-11／2026-12-29 两次真机卡点）。
+ *
+ * 2026-12-29 起这三段住在 App 最外层，不再挂在主菜单里的大厅弹窗上——
+ * 房主一开局主菜单卸载，弹窗会跟着没，客人就必须仍有这三屏。
  */
-describe('联网浮层切到全屏开局画面的接线', () => {
-  const src = readFileSync(join(process.cwd(), 'src', 'components', 'OnlineLobby.tsx'), 'utf8');
+describe('客人全屏开局画面的接线（住 App 最外层，不随主菜单卸载）', () => {
+  const src = readFileSync(join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  const lobby = readFileSync(join(process.cwd(), 'src', 'components', 'OnlineLobby.tsx'), 'utf8');
 
-  it('只有客人、且房主快照落在掷骰／分势力／征召这三段时才切', () => {
-    expect(src).toContain("session?.role === 'guest'");
-    expect(src).toContain("guestPhase === 'diceRoll'");
-    expect(src).toContain("guestPhase === 'factionAssign'");
-    expect(src).toContain("guestPhase === 'generalDraft'");
-    expect(src).toContain('<GuestOpeningStage snapshot={guestSnapshot} />');
+  it('掷骰／分势力／征召三段都由客人专用画面接管，本地可点骰子不再挂给客人', () => {
+    expect(src).toContain("case 'diceRoll':");
+    expect(src).toContain("case 'factionAssign':");
+    expect(src).toContain("case 'generalDraft':");
+    expect(src).toContain("content = isGuest ? <GuestOpeningStage snapshot={guestSnapshot} /> : <DiceRoll />;");
+    expect(src).toContain("content = isGuest ? <GuestOpeningStage snapshot={guestSnapshot} /> : <FactionAssign />;");
+    expect(src).toContain('<GuestDraftStage');
+    expect(src).toContain("const isGuest = activeRoom?.role === 'guest';");
   });
 
-  it('切画面时小浮层让位，但组件仍挂载（连线与收快照的回调不丢）', () => {
-    // 2026-11-12 起这段是三元：征召走 GuestDraftStage，前两段仍走 GuestOpeningStage。
-    // 这里钉住新形状，不放宽成「只要出现某个组件名就算接上」。
-    expect(src).toContain("{guestStage && (guestPhase === 'generalDraft'");
-    expect(src).toContain('<GuestDraftStage');
-    expect(src).toContain("${guestStage ? ' hidden' : ''}");
+  it('大厅弹窗不再持有这三屏（否则主菜单一卸载，客人就掉回本地画面）', () => {
+    expect(lobby).not.toContain('<GuestOpeningStage');
+    expect(lobby).not.toContain('<GuestDraftStage');
   });
 });

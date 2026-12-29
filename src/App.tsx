@@ -18,10 +18,12 @@ import AiBattleDock from './components/AiBattleDock';
 import AiDirector from './components/AiDirector';
 import AskClockDirector from './components/AskClockDirector';
 import NetRoomBridge from './components/NetRoomBridge';
-import { getActiveRoom, getHostLink, getMyNetSeat, subscribeNetRoom } from './network/netRoom';
+import { getActiveRoom, getDraftList, getGuestSnapshot, getHostLink, getMyNetSeat, sendGuestDraftConfirm, sendGuestDraftPick, subscribeNetRoom } from './network/netRoom';
 import { activeSeatForStage } from './store/seatAxis';
 import NetPingOverlay from './components/NetPingPanel';
 import NetSeatOverlay from './components/NetSeatPanel';
+import GuestOpeningStage from './components/GuestOpeningStage';
+import GuestDraftStage from './components/GuestDraftStage';
 import { factionColors } from './data/generals';
 
 // Hash route for the background AI-battle window opened by developer mode.
@@ -40,6 +42,13 @@ export default function App() {
   const activeRoom = useSyncExternalStore(subscribeNetRoom, getActiveRoom, getActiveRoom);
   const hostLink = useSyncExternalStore(subscribeNetRoom, getHostLink, getHostLink);
   const hostLost = activeRoom?.role === 'guest' && hostLink === 'lost';
+  // 2026-12-29 异地实测：客人的开局／征召专用画面原先挂在大厅弹窗里（而弹窗住在主菜单内），
+  // 房主一开局、客机一离开主菜单，弹窗连带卸载 ⇒ 客人掉回本地热座那套可自己点骰子的画面，
+  // 于是多摇一次骰子，又看不到房主指名发来的候选名单。把开局两段与征召一段抬到 App 这一层，
+  // 由「当前房间＋房主快照＋房主指名给我那一帧」直接驱动，弹窗开不开都不影响。
+  const isGuest = activeRoom?.role === 'guest';
+  const guestSnapshot = useSyncExternalStore(subscribeNetRoom, getGuestSnapshot, getGuestSnapshot);
+  const guestDraftList = useSyncExternalStore(subscribeNetRoom, getDraftList, getDraftList);
   // 联机时「现在轮到谁动手」与「我这台绑到哪一席」不是同一件事：本地热座两者恒等。
   // 不等 ⇒ 这一屏不许有替别人点的入口（2026-11-11 真机反馈 §12-179⑨㈠）。
   const netPlayers = useGameStore(s => s.players);
@@ -81,13 +90,23 @@ export default function App() {
       content = <Lobby />;
       break;
     case 'diceRoll':
-      content = <DiceRoll />;
+      // 客人只读房主发来的点数／座次，绝不挂载本地那颗可自己摇骰子的按钮。
+      content = isGuest ? <GuestOpeningStage snapshot={guestSnapshot} /> : <DiceRoll />;
       break;
     case 'factionAssign':
-      content = <FactionAssign />;
+      content = isGuest ? <GuestOpeningStage snapshot={guestSnapshot} /> : <FactionAssign />;
       break;
     case 'generalDraft':
-      content = <GeneralDraft seatLocked={viewLocked} />;
+      // 客人只画房主指名发来的那一帧候选名单，点一颗只把位置编号交回去；
+      // 本地热座／房主仍走原来的 GeneralDraft，一字未改。
+      content = isGuest
+        ? <GuestDraftStage
+            frame={guestDraftList}
+            snapshot={guestSnapshot}
+            onPick={sendGuestDraftPick}
+            onConfirm={sendGuestDraftConfirm}
+          />
+        : <GeneralDraft seatLocked={viewLocked} />;
       break;
     case 'drawing':
       content = <UnifiedDraw seatLocked={viewLocked} />;

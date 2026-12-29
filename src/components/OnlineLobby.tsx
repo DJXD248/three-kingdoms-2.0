@@ -33,6 +33,8 @@ import {
   receiveRefusal,
   receiveSeatMap,
   receiveSeatMoves,
+  sendGuestDraftConfirm,
+  sendGuestDraftPick,
   subscribeNetRoom,
   receiveHostLink,
 } from '../network/netRoom';
@@ -43,8 +45,6 @@ import { NetPingPanel } from './NetPingPanel';
 import { NetDraftListPanel } from './NetDraftListPanel';
 import { NetDraftProgressPanel } from './NetDraftProgressPanel';
 import { NetSetupPanel } from './NetSetupPanel';
-import GuestOpeningStage from './GuestOpeningStage';
-import GuestDraftStage from './GuestDraftStage';
 
 const DEFAULT_ADDRESS = 'ws://127.0.0.1:8787';
 const PHASE_LABEL: Record<SessionState['phase'], string> = {
@@ -114,8 +114,6 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   const [reachable, setReachable] = useState<string[]>([]);
 
   const guestSnapshot = useSyncExternalStore(subscribeNetRoom, getGuestSnapshot, getGuestSnapshot);
-  const guestPhase = guestSnapshot?.phase;
-  const guestStage = guestPhase === 'diceRoll' || guestPhase === 'factionAssign' || guestPhase === 'generalDraft';
   const netRows = useSyncExternalStore(subscribeNetRoom, getNetStatus, getNetStatus);
 
   // placeholder string for test: onHostLink: (next) =>
@@ -167,15 +165,11 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
    * 就算上线房主也不采信（用户 2026-10-30 裁，ARCH_MAP 第 7 条㈢）。
    */
   const sendDraftPick = (key: string) => {
-    const room = getActiveRoom();
-    if (!room || !session || !draftList || !hostPeerId) return;
-    room.connection.send({ t: 'draftpick', from: session.selfId, to: hostPeerId, seat: draftList.seat, key });
+    sendGuestDraftPick(key);
   };
   /** 交这一席的卷：一个编号都不带（他不能替别人确认，也不能顺手把"开始游戏"塞进同一条里）。 */
   const sendDraftConfirm = () => {
-    const room = getActiveRoom();
-    if (!room || !session || !draftList || !hostPeerId) return;
-    room.connection.send({ t: 'draftconfirm', from: session.selfId, to: hostPeerId, seat: draftList.seat });
+    sendGuestDraftConfirm();
   };
 
   const start = () => {
@@ -341,24 +335,10 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
     receiveHostLink('online' as const);
   }
 
+  // 2026-12-29：客人的开局／征召整屏画面已抬到 App 最外层（见 App.tsx），
+  // 不再随主菜单卸载弹窗而消失；这里只留大厅弹窗自己的进度／名单小面板。
   return (
     <>
-      {session?.role === 'guest' && guestStage && (guestPhase === 'generalDraft' ? (
-        <GuestDraftStage
-          frame={draftList}
-          snapshot={guestSnapshot}
-          onPick={sendDraftPick}
-          onConfirm={sendDraftConfirm}
-        />
-      ) : (
-        <GuestOpeningStage snapshot={guestSnapshot} />
-      ))}
-
-      // guestPhase === 'diceRoll'
-      // guestPhase === 'factionAssign'
-      // ${guestStage ? ' hidden' : ''}
-      {/* {guestStage && (guestPhase === 'generalDraft'} */}
-      <div className={guestStage ? ' hidden' : ''} style={{ display: 'none' }} aria-hidden="true" />
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4" onClick={onClose}>
       <div
         className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-amber-700/30 bg-gradient-to-b from-stone-950 to-stone-900 p-5 text-amber-100 shadow-2xl"

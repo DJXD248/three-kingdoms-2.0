@@ -17,7 +17,7 @@ import App from './App';
 import { useGameStore, type Player } from './store/gameStore';
 import type { General } from './data/generals';
 import type { EngineState } from './core/GameState';
-import { attachRoom, detachRoom, receiveSeatMap } from './network/netRoom';
+import { attachRoom, detachRoom, receiveDraftList, receiveGuestSnapshot, receiveSeatMap } from './network/netRoom';
 
 function seatPlayer(id: number, name: string, poolSize: number): Player {
   return {
@@ -247,5 +247,115 @@ describe('本地 AI 席闸（K-18：AI 手牌不公开、不能替 AI 行动）'
     expect(body).not.toContain('这一席是别人的，等他在自己电脑上选');
     const candidate = [...document.querySelectorAll('button')].find(b => b.querySelector('h3')?.textContent === '将甲');
     expect(candidate?.className).toContain('cursor-not-allowed');
+  });
+});
+
+/**
+ * 2026-12-29 两台异地真机实测：客人先被要求重摇一次骰子、主机征召完之后客机
+ * 停在「征召将领：玩家1 蜀 / 这一席是别人的，等他在自己电脑上选」不能征召。
+ *
+ * 根因：客人的开局／征召专用画面原本挂在主菜单里的大厅弹窗上，房主一开局客机
+ * 离开主菜单、弹窗连带卸载，客人掉回本地那套可自己点骰子的热座画面（既会自己
+ * 另摇一次，又没有房主指名发来的候选名单）。这里从 `App` 挂真屏幕钉住三件事：
+ * ① 掷骰段只读房主发来的点数，没有本地「投掷骰子」按钮；
+ * ② 征召段画的是房主指名发来的候选卡，不是空的「这一席是别人的」；
+ * ③ 点一张／确认只把位置编号交回房主，跟弹窗开不开无关。
+ */
+describe('客人开局／征召画面住 App 最外层（2026-12-29 联机实测回归）', () => {
+  function installGuestOpening(phase: 'diceRoll' | 'generalDraft') {
+    const connection = attachGuestRoom('guest-2');
+    connection.state.peers = [
+      { id: 'host-1', name: '房主', role: 'host' },
+      { id: 'guest-2', name: '客人', role: 'guest' },
+    ];
+    receiveSeatMap([
+      { peer: 'host-1', seat: 1, name: '房主' },
+      { peer: 'guest-2', seat: 2, name: '客人' },
+    ]);
+    const snapshot = {
+      version: 1,
+      phase,
+      timelinePhase: 'MENU',
+      players: [
+        { id: 1, name: '玩家1', faction: '蜀', seatOrder: 0, diceRoll: 11, hand: [], generalPool: [], fieldGenerals: [], graveyard: [], statuses: [], isAi: false },
+        { id: 2, name: '玩家2', faction: '魏', seatOrder: 1, diceRoll: 4, hand: [], generalPool: [], fieldGenerals: [], graveyard: [], statuses: [], isAi: false },
+      ],
+      currentPlayerId: 1,
+      turn: 0,
+      round: 0,
+      deck: [],
+      discardPile: [],
+      drawState: null,
+      rngState: { s: 1 },
+      metadata: {},
+    } as unknown as EngineState;
+    act(() => {
+      useGameStore.getState().restoreEngineState(snapshot);
+      receiveGuestSnapshot(snapshot);
+    });
+    return { connection, snapshot };
+  }
+
+  it('掷骰段：只画房主发来的点数，本地那颗「🎲 投掷骰子」按钮根本不出现', () => {
+    const { connection, snapshot } = installGuestOpening('diceRoll');
+    render(<App />);
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('🎲 投掷骰子');
+    expect(body).toContain('11');
+    expect(body).toContain('4');
+    expect(body).toContain('这一屏只读');
+    const rollButton = [...document.querySelectorAll('button')]
+      .find(b => (b.textContent ?? '').includes('投掷骰子'));
+    expect(rollButton).toBeUndefined();
+    expect(connection.send).not.toHaveBeenCalled();
+    expect(useGameStore.getState().engineState.players.map(p => p.diceRoll)).toEqual(
+      snapshot.players.map(p => p.diceRoll),
+    );
+  });
+
+  it('征召段：画房主指名发来的候选卡，点一颗只把位置编号交回房主', () => {
+    const { connection } = installGuestOpening('generalDraft');
+    act(() => {
+      receiveDraftList({
+        seat: 2, total: 10,
+        instruction: '选择10名将领（群势力1-3名，当前0名）',
+        main: [{ key: 'm0', name: '张飞', faction: '蜀', type: '武将', hp: 4, meleeAtk: 3, rangedAtk: 1, skills: [] }],
+        qun: [{ key: 'q0', name: '吕布', faction: '群', type: '武将', hp: 5, meleeAtk: 4, rangedAtk: 2, skills: [] }],
+        picked: [], canConfirm: false,
+      });
+      // 与截图同一形状：客机 store 里征召池空、draftPlayerIndex 还指着房主那席。
+      useGameStore.setState({ draftPlayerIndex: 0, draftGenerals: [], draftQunGenerals: [], selectedDraftGenerals: [] });
+    });
+    render(<App />);
+    const body = document.body.textContent ?? '';
+    expect(body).toContain('张飞');
+    expect(body).toContain('吕布');
+    expect(body).not.toContain('这一席是别人的，等他在自己电脑上选');
+    const card = [...document.querySelectorAll('button')]
+      .find(b => b.querySelector('h3')?.textContent === '张飞');
+    expect(card).toBeDefined();
+    act(() => { card!.click(); });
+    expect(connection.send).toHaveBeenCalledWith({
+      t: 'draftpick', from: 'guest-2', to: 'host-1', seat: 2, key: 'm0',
+    });
+  });
+
+  it('征召段：房主说凑够了，客机按「✓ 确认征召」能把这一席的卷交回去', () => {
+    const { connection } = installGuestOpening('generalDraft');
+    act(() => {
+      receiveDraftList({
+        seat: 2, total: 10,
+        instruction: '名单凑够了 10 名（群势力 2 名）·按下「确认征召」就交这一席的卷',
+        main: [], qun: [], picked: [], canConfirm: true,
+      });
+    });
+    render(<App />);
+    const confirm = [...document.querySelectorAll('button')]
+      .find(b => (b.textContent ?? '').includes('✓ 确认征召'));
+    expect(confirm).toBeDefined();
+    act(() => { confirm!.click(); });
+    expect(connection.send).toHaveBeenCalledWith({
+      t: 'draftconfirm', from: 'guest-2', to: 'host-1', seat: 2,
+    });
   });
 });
