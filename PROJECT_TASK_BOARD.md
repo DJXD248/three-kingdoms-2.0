@@ -103,6 +103,8 @@
 
 ⧗挂账 K-19｜事=v2.9.41 代码刀（af1bf26）带进两例类型检查红：CI #456 的 test (22)／(24) 两岗同败于 Type check（上一条 #455 双绿）；工作区同树复现 src/App.viewSeat.wiring.test.tsx 268,7 与 269,7 两例 error TS2322（connection.state.peers 字面量赋给 never 型字段），该文件运行时用例 11/11 仍绿、dist 联机测试包不受影响，坏的是类型闸｜状态=等业主｜等谁=业主（裁修不修、以什么版本修：占新版本号 2.9.42，或按 2.9.34 守卫刀先例走不占版本号修）｜落点=PROJECT_HANDOFF.md::App.viewSeat.wiring.test.tsx(268,7)｜下一步=业主口令后动刀：改对 peers 测试造值的类型、五闸全跑、按裁决占版本号或按守卫刀先例登记，推送并回填 CI
 
+⧗销账 K-19｜凭据=业主 2026-12-29 当轮逐字「按守卫刀先例不占版本号修」；修复提交 5c8b269（1 file +4/−1＝App.viewSeat.wiring.test.tsx 桩 attachGuestRoom 裸空数组补标 [] as NetPeer[]＋引入 type NetPeer＋两行防回退注释，生产代码零字节）；五闸读数 闸一 check exit0 两例 TS2322 消失／闸二 eslint exit0／闸三 test:coverage 197 文件 2933 例 2932 过＋1 例 SkillEditor.skillBook④ 忙机 Excel 往返超时（在册 B5 同形状，该文件单跑 5/5 绿、无断言放宽）／闸四 build exit0 成品 dist/index.html 2,389,653 B md5 2549f3403998f176da8131772e16fe0a 与修前逐字节相同（无版本号升级、无标签、既有标签不重指）／账本重投影＋守卫 28/28 绿；两锚没跑（判级 B）；CI 读数单点＝PROJECT_HANDOFF.md §9「2026-12-29 K-19 修刀轮」块
+
 ## 怎么改这一页
 
 - 新挂账＝加一行；办完＝在下面加一行 `⧗销账`（**挂账行不删**，删了就看不出这格曾经挂着）。
