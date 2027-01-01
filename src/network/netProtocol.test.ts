@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NETWORK_SNAPSHOT_VERSION } from './StateSerializer';
 import {
+  MAX_ACT_SELECTION,
   MAX_DRAFT_INSTRUCTION_LENGTH,
   MAX_DRAFT_ITEMS,
   MAX_DRAFT_PICK_COUNT,
@@ -1002,5 +1003,31 @@ describe('⑥ 重复 to 键：客户端与传话程序认同一个收件人', ()
     expect(parseEnvelope('{"t":"snapshot","from":"HOST-1","to":"GUEST-B","to":123,"state":{"players":[]}}')).toBeNull();
     expect(parseEnvelope('{"t":"draftlist","from":"H","to":"B","to":"","seat":2,"total":10,"instruction":"x","main":[],"qun":[],"picked":[],"canConfirm":false}')).toBeNull();
     expect(parseEnvelope('{"t":"draftpick","from":"B","to":"H1","to":"","seat":2,"key":"m0"}')).toBeNull();
+  });
+});
+
+describe('选择旁路（K-21①）：act 可带手牌位置，形状不对整条拒', () => {
+  const base = { t: 'act' as const, from: 'b', to: 'a', seat: 1, key: 'k' };
+
+  it('合法 sel 原样保留；缺省 sel 的形状与旧版逐字一致（payload 照旧没有地方放）', () => {
+    expect(parseEnvelope(encodeEnvelope({ ...base, sel: [0, 3, 255] })))
+      .toEqual({ ...base, sel: [0, 3, 255] });
+    expect(parseEnvelope(encodeEnvelope(base))).toEqual(base);
+    const extra = parseEnvelope('{"t":"act","from":"b","to":"a","seat":1,"key":"k","payload":{"general":{"name":"关羽"}}}');
+    expect(extra).toEqual(base);
+  });
+
+  it('sel 空数组／个数超 `MAX_ACT_SELECTION`／含非整数或越界项 ⇒ 整条拒（绝不静默丢 sel 按骨架代）', () => {
+    for (const sel of [
+      [],
+      Array.from({ length: MAX_ACT_SELECTION + 1 }, (_, i) => i),
+      [-1],
+      [1.5],
+      ['0'],
+      [256],
+    ]) {
+      expect(parseEnvelope(encodeEnvelope({ ...base, sel: sel as number[] }))).toBeNull();
+    }
+    expect(parseEnvelope('{"t":"act","from":"b","to":"a","seat":1,"key":"k","sel":"x"}')).toBeNull();
   });
 });

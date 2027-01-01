@@ -103,6 +103,9 @@ export const MAX_OMITTED_MOVES = 10_000;
 export const MAX_MOVE_KEY_LENGTH = 64;
 export const MAX_MOVE_LABEL_LENGTH = 60;
 export const MAX_REFUSAL_LENGTH = 120;
+/** 选择旁路（K-21①，v2.9.43）：`act` 信封可带的「手牌第几张」个数上界。
+ *  部署至多消耗体力上限张、补给含敌方额外至多 3 张、攻击／前进 1 张、叠甲 2 张——8 有余量。 */
+export const MAX_ACT_SELECTION = 8;
 /** 征召进度表的行数上界＝一桌的席位上界（与 `MAX_SEAT_ROWS` 同一个数、同一个理由：多出来的行没有椅子坐）。 */
 export const MAX_DRAFT_PROGRESS_ROWS = 8;
 /** 已选／应选两个数的线上上界：正常征召到不了这个数，超过即坏消息（与 `MAX_OMITTED_MOVES` 同一口径）。
@@ -166,8 +169,11 @@ export type NetEnvelope =
    *  界面要照这个数字说一句真话，别让客人以为自己看到的就全部。 */
   | { t: 'moves'; from: string; to: string; seat: number; items: NetMoveItem[]; omitted: number }
   /** J4：客人交回来的一步——只有席位与编号，没有任何牌面内容。
-   *  房主拿它去对自己**当场重算**的那张清单，对得上才走。 */
-  | { t: 'act'; from: string; to: string; seat: number; key: string }
+   *  房主拿它去对自己**当场重算**的那张清单，对得上才走。
+   *  选择旁路（K-21①，v2.9.43）：消耗类动作可另带 `sel`＝所选牌在**动作者自己手牌**
+   *  里的位置（「手牌第几张」）。位置只是选择的表达式（与 CHOOSE_OPTION 的 optionIndex
+   *  同一信任级）：房主按**自己手里**的牌代入后再走完整引擎裁决，客人字节仍不当牌用。 */
+  | { t: 'act'; from: string; to: string; seat: number; key: string; sel?: number[] }
   /** J4：房主没让走这一步，附一句人读的原因（界面原文显示，不二次加工）。 */
   | { t: 'actno'; from: string; to: string; key: string; reason: string }
   /** 切片⑤a：客人交回的那一颗准备钮——只有"我"与"点没点"，别的什么都不带。
@@ -507,10 +513,22 @@ export function parseEnvelope(text: string): NetEnvelope | null {
         ? { t: 'moves', from: raw.from, to: raw.to, seat: raw.seat, items: items as NetMoveItem[], omitted: raw.omitted }
         : null;
     }
-    case 'act':
-      return isId(raw.from) && isId(raw.to) && isSeatNumber(raw.seat) && isBounded(raw.key, MAX_MOVE_KEY_LENGTH)
-        ? { t: 'act', from: raw.from, to: raw.to, seat: raw.seat, key: raw.key }
-        : null;
+    case 'act': {
+      // 选择旁路：`sel` 缺省＝不带选择（骨架原样）；带了就必须是非空的、每项都在
+      // 手牌位置范围内的整数数组——**带了但不合法整个信封拒掉**，绝不静默丢掉 sel
+      // 再按骨架代下去（那会让客人没选的牌被消耗）。
+      if (!isId(raw.from) || !isId(raw.to) || !isSeatNumber(raw.seat) || !isBounded(raw.key, MAX_MOVE_KEY_LENGTH)) return null;
+      if (raw.sel === undefined) {
+        return { t: 'act', from: raw.from, to: raw.to, seat: raw.seat, key: raw.key };
+      }
+      if (!Array.isArray(raw.sel) || raw.sel.length === 0 || raw.sel.length > MAX_ACT_SELECTION) return null;
+      const sel: number[] = [];
+      for (const v of raw.sel as unknown[]) {
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 255) return null;
+        sel.push(v);
+      }
+      return { t: 'act', from: raw.from, to: raw.to, seat: raw.seat, key: raw.key, sel };
+    }
     case 'actno':
       // 原因必须非空：退回而不说为什么，等于让客人对着一张不亮的按钮瞎猜。
       if (!isId(raw.from) || !isId(raw.to) || !isBounded(raw.key, MAX_MOVE_KEY_LENGTH) || !isBounded(raw.reason, MAX_REFUSAL_LENGTH)) return null;

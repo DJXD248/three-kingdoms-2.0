@@ -305,3 +305,33 @@ describe('legalActions · 枚举器与引擎裁判一致性', () => {
     }
   });
 });
+
+describe('legalActions · K-21②营地失体力在抽卡窗可结算（v2.9.43）', () => {
+  const drawingStateWith = (baseLossPending: boolean) =>
+    makeState([makePlayer(1), makePlayer(2)], {
+      phase: 'drawing',
+      timelinePhase: 'DRAW',
+      metadata: { drawPlayerId: 1 },
+      drawState: { reason: 'turnStart', playerId: 1, totalCards: 0, baseLossPending },
+    });
+
+  it('池抽干（baseLossPending）⇒ 清单第一格就是结算失去体力，抽卡选项与确认照旧在后', () => {
+    const engine = new GameEngine(drawingStateWith(true));
+    const actions = engine.legalActions(1);
+    expect(actions[0].type).toBe('RESOLVE_BASE_LOSS');
+    expect(actions.filter(a => a.type === 'RESOLVE_BASE_LOSS')).toHaveLength(1);
+    expect(actions.some(a => a.type === 'DRAW')).toBe(true);
+    expect(actions.some(a => a.type === 'CONFIRM_DRAW')).toBe(true);
+  });
+
+  it('没挂基本损失 ⇒ 清单里没有这一步（探针自闸：解析器以 NO_PENDING_BASE_LOSS 拒掉）', () => {
+    const engine = new GameEngine(drawingStateWith(false));
+    expect(engine.legalActions(1).some(a => a.type === 'RESOLVE_BASE_LOSS')).toBe(false);
+  });
+
+  it('枚举出的结算步在真实 dispatch 链路被接受；非抽牌玩家的清单里没有它', () => {
+    expectAllDispatchable(drawingStateWith(true), 1);
+    const engine = new GameEngine(drawingStateWith(true));
+    expect(engine.legalActions(2).some(a => a.type === 'RESOLVE_BASE_LOSS')).toBe(false);
+  });
+});

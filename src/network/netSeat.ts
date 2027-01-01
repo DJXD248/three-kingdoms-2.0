@@ -124,7 +124,69 @@ export function canonicalPayload(value: unknown): string {
 }
 
 export function moveKey(index: number, action: GameAction): string {
-  return `${index}-${action.type}-${fnv1a(canonicalPayload(action.payload ?? null))}`;
+  return `${index}-${action.type}-${actionKeyHash(action)}`;
+}
+
+// ── 选择旁路（K-21①，v2.9.43）─────────────────────────────────────────────
+/**
+ * 这五类动作的消耗牌是玩家在界面上**自选**的：哪几张、什么顺序，部署还自选张数。
+ * 清单编号若把「具体哪几张」也摘要进去，客人自选的任何非规范组合都查无此键＝静默无效
+ * （2026-12-30 K-21①实测：按规范顺序能命中、换一张不命中）。所以编号只看「有没有带消耗」
+ * （部署／补给／叠甲连张数也不看），具体牌由客人随 `act` 信封带「手牌第几张」的位置
+ * （`sel`），房主按**自己手里**的牌代入（{@link applyGuestSelection}）再走完整引擎裁决——
+ * 客人字节仍然不当牌用：位置只是选择的表达式，与 CHOOSE_OPTION 的 optionIndex 同一信任级。
+ * 隐私不破：消耗牌一旦执行就落公开弃牌堆，位置数字不泄露任何牌名。
+ */
+const SELECTION_FIELD: Partial<Record<ActionType, 'consumeCards' | 'consumeCard' | 'armorCards'>> = {
+  DEPLOY_GENERAL: 'consumeCards',
+  SUPPLY: 'consumeCards',
+  EQUIP_ARMOR: 'armorCards',
+  ATTACK: 'consumeCard',
+  MOVE_GENERAL: 'consumeCard',
+};
+
+/** 编号用的「选择失明」载荷视图：消耗牌数组→有无、单张消耗→有无（没带就整字段删掉）。 */
+export function selectionViewOf(action: GameAction): unknown {
+  const p = action.payload as Record<string, any> | undefined;
+  if (!p || typeof p !== 'object') return action.payload ?? null;
+  const field = SELECTION_FIELD[action.type];
+  if (!field) return p;
+  if (field !== 'consumeCard') {
+    return { ...p, [field]: Array.isArray(p[field]) };
+  }
+  const view = { ...p };
+  if (view.consumeCard === undefined || view.consumeCard === null) delete view.consumeCard;
+  else view.consumeCard = true;
+  return view;
+}
+
+/** 清单编号的摘要（类型＋选择失明载荷）。房主清单与客人桥共用这一个尺。 */
+export function actionKeyHash(action: GameAction): string {
+  return fnv1a(canonicalPayload(selectionViewOf(action)));
+}
+
+/**
+ * 房主侧：把客人随编号带来的手牌位置代进自己那份骨架动作。
+ * - 没带 `sel`（undefined）⇒ 原样返回（走既有骨架路径）。
+ * - 带了但不是非空数组、或任何一个位置越出这一席的手牌 ⇒ null（调用方退回并说明）。
+ *   静默按骨架代下去会让客人没选的牌被消耗——宁可退回。
+ * 代入之后仍是房主自己的动作，合法性由 validator＋resolver 全程重判（引擎没被绕过）。
+ */
+export function applyGuestSelection(action: GameAction, sel: unknown, state: EngineState): GameAction | null {
+  const field = SELECTION_FIELD[action.type];
+  if (!field || sel === undefined) return action;
+  if (!Array.isArray(sel) || sel.length === 0) return null;
+  const player = state.players.find(p => p.id === action.playerId);
+  const hand = Array.isArray(player?.hand) ? (player!.hand as unknown[]) : [];
+  const picked: unknown[] = [];
+  for (const position of sel) {
+    const i = Number(position);
+    if (!Number.isInteger(i) || i < 0 || i >= hand.length) return null;
+    picked.push(hand[i]);
+  }
+  const p = (action.payload as Record<string, unknown> | undefined) ?? {};
+  const substituted = field === 'consumeCard' ? picked[0] : picked;
+  return { ...action, payload: { ...p, [field]: substituted } } as GameAction;
 }
 
 /** 清单里的一条：编号＋那句话＋动作类型（封顶时房主要靠类型留住那个"收尾出口"）。 */
@@ -385,6 +447,7 @@ export const MOVE_REFUSAL = {
   boundToOther: '这一席绑的是别人，我不能让你点他的座',
   notMyTurn: '现在轮不到这一席动手（或者局面已经走到下一步了）',
   stale: '这一步已经不成立——清单是按房主当下的局面重算的，牌一动就换一批',
+  badSelection: '选的消耗牌已经不在这一席手里了（手牌变了），等下一份清单再试',
   unknownKey: '这个编号我这边算不出来（清单变了，或者这一步本来就不是合法动作）',
   notExecuted: '这一步引擎当场没收下，牌桌没动',
 } as const;

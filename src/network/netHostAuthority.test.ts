@@ -309,3 +309,62 @@ describe('收请求：拿房主当下重算的编号比，其余一律退回并�
     expect((lists[1].items as { label: string }[])[0].label).toBe('🏳️确认投降');
   });
 });
+
+describe('选择旁路（K-21①）：位置代入后执行的仍是房主自己的动作', () => {
+  const card = (id: string) => ({ id, name: `牌${id}`, type: '材料' });
+
+  function setupWithHand(execute: (seat: number, action: GameAction) => boolean) {
+    const sent: NetEnvelope[] = [];
+    const state = engine();
+    (state.players[1] as { hand: unknown[] }).hand = [card('c0'), card('c1'), card('c2'), card('c3')];
+    const skeleton = createAction('DEPLOY_GENERAL', 2, {
+      general: { id: 'g1', name: '甲', hp: 3 },
+      slot: 2,
+      consumeCards: [card('c0'), card('c1')],
+    });
+    const auth = startHostAuthority({
+      selfId: () => HOST.id,
+      peers: () => [HOST, GUEST],
+      readState: () => state,
+      probe: () => [skeleton],
+      execute,
+      send: (envelope) => {
+        sent.push(envelope);
+        return true;
+      },
+    });
+    return { auth, sent, key: moveKey(0, skeleton) };
+  }
+
+  it('带 sel ⇒ 执行的是位置代入后的动作（客人选哪几张就消耗哪几张）', () => {
+    const seen: GameAction[] = [];
+    const { auth, key } = setupWithHand((_seat, action) => {
+      seen.push(action);
+      return true;
+    });
+    auth.handleAction({ peer: GUEST.id, seat: 2, key, sel: [3, 1] });
+    expect(seen).toHaveLength(1);
+    expect((seen[0].payload as { consumeCards: unknown[] }).consumeCards).toEqual([card('c3'), card('c1')]);
+  });
+
+  it('sel 位置越出这一席手牌 ⇒ 退回并说明，一次也不执行（不静默按骨架消耗）', () => {
+    const execute = vi.fn(() => true);
+    const { auth, sent, key } = setupWithHand(execute);
+    auth.handleAction({ peer: GUEST.id, seat: 2, key, sel: [99] });
+    expect(execute).not.toHaveBeenCalled();
+    const refusals = sent.filter((e) => e.t === 'actno') as unknown as { reason: string }[];
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0].reason).toContain('不在这一席手里');
+  });
+
+  it('不带 sel ⇒ 骨架原样执行（既有路径零改动）', () => {
+    const seen: GameAction[] = [];
+    const { auth, key } = setupWithHand((_seat, action) => {
+      seen.push(action);
+      return true;
+    });
+    auth.handleAction({ peer: GUEST.id, seat: 2, key });
+    expect(seen).toHaveLength(1);
+    expect((seen[0].payload as { consumeCards: unknown[] }).consumeCards).toEqual([card('c0'), card('c1')]);
+  });
+});

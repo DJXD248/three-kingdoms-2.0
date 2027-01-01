@@ -130,6 +130,12 @@ export function getLegalActions(engine: GameEngine, playerId: number): GameActio
   // ── Draw window (only the designated draw player may act) ──
   const draw = state.drawState;
   if (state.phase === 'drawing' && draw && draw.playerId === playerId) {
+    // K-21②（v2.9.43）：营地失体力的结算属于抽卡窗——将领池抽干时 `baseLossPending` 挂在
+    // drawState 上，这一席此刻唯一该走的一步就是它。旧版只把 RESOLVE_BASE_LOSS 排在下方
+    // 行动窗段，drawing 在那里之前就 return 了 ⇒ 清单里永远没有这一步，客机卡死在失体力
+    // 面板（2026-12-30 实测）。探针自闸：没挂着时解析器以 NO_PENDING_BASE_LOSS 拒掉，
+    // 不会进清单。排在抽卡选项最前，与 AI 司机「先清基本损失」同一口径（aiTurnDriver.stepDrawing）。
+    tryPush('RESOLVE_BASE_LOSS');
     const total = Math.max(0, Math.floor(draw.totalCards ?? 0));
     for (let generals = 0; generals <= total; generals += 1) {
       tryPush('DRAW', { fromGeneralPool: generals, fromCardPool: total - generals });

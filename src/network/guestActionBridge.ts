@@ -19,11 +19,54 @@ import { useGameStore } from '../store/gameStore';
 import type { GameState } from '../store/gameStoreTypes';
 import type { Position } from '../store/gameStoreTypes';
 import { getActiveRoom, getMyNetSeat, getSeatMoves } from './netRoom';
-import { canonicalPayload, fnv1a } from './netSeat';
+import { actionKeyHash } from './netSeat';
 
-/** 编号的后半截：与清单里 `${index}-${type}-${hash}` 对照，不需要知道自己在第几条。 */
+/**
+ * 编号的后半截：与清单里 `${index}-${type}-${hash}` 对照，不需要知道自己在第几条。
+ * 尺与房主同一把（`netSeat.actionKeyHash`＝选择失明摘要，K-21①）：消耗牌自选的任何
+ * 组合（换一张、调顺序、部署少放一张）都与清单里那条同键——具体选了哪几张随 `act`
+ * 信封的 `sel`（手牌位置）带上去，房主按自己手里的牌代入后重判。
+ */
 export function moveKeySuffix(action: GameAction): string {
-  return `${action.type}-${fnv1a(canonicalPayload(action.payload ?? null))}`;
+  return `${action.type}-${actionKeyHash(action)}`;
+}
+
+/** K-21①的五种消耗位：哪个动作类型把自选的牌放在哪个载荷字段里（与 netSeat 同一张表）。 */
+const SELECTION_FIELD: Partial<Record<ActionType, 'consumeCards' | 'consumeCard' | 'armorCards'>> = {
+  DEPLOY_GENERAL: 'consumeCards',
+  SUPPLY: 'consumeCards',
+  EQUIP_ARMOR: 'armorCards',
+  ATTACK: 'consumeCard',
+  MOVE_GENERAL: 'consumeCard',
+};
+
+function cardId(card: unknown): string {
+  const c = card as { instanceId?: unknown; id?: unknown } | null | undefined;
+  return String(c?.instanceId ?? c?.id ?? '');
+}
+
+/**
+ * 把动作里自选的消耗牌翻成「手牌第几张」的位置数组（按**本机镜像**的、绑定席位自己的
+ * 手牌数——它与房主手里的那份逐字同序）。选了牌却不在手牌视图里 ⇒ null（视图过期，
+ * 这一条不发，等下一份清单）；没带消耗（如武将前进）⇒ undefined（没有选择要带）。
+ */
+function guestSelectionPositions(action: GameAction, seat: number): number[] | null | undefined {
+  const field = SELECTION_FIELD[action.type];
+  if (!field) return undefined;
+  const p = action.payload as Record<string, any> | undefined;
+  const cards = field === 'consumeCard'
+    ? (p?.consumeCard ? [p.consumeCard] : [])
+    : (Array.isArray(p?.[field]) ? p[field] : []);
+  if (cards.length === 0) return undefined;
+  const player = useGameStore.getState().engineState.players.find(pl => pl.id === seat);
+  const hand = Array.isArray(player?.hand) ? player!.hand : [];
+  const positions: number[] = [];
+  for (const card of cards) {
+    const index = hand.findIndex(h => cardId(h) === cardId(card));
+    if (index < 0) return null;
+    positions.push(index);
+  }
+  return positions;
 }
 
 export function sendGuestCanonicalAction(action: GameAction): boolean {
@@ -36,6 +79,8 @@ export function sendGuestCanonicalAction(action: GameAction): boolean {
   const suffix = moveKeySuffix(action);
   const key = moves.items.find(item => item.key.endsWith(`-${suffix}`))?.key;
   if (!key) return false;
+  const sel = guestSelectionPositions(action, seat);
+  if (sel === null) return false;
   const hostId = room.connection.state.peers.find(p => p.role === 'host')?.id;
   if (!hostId) return false;
   return room.connection.send({
@@ -44,6 +89,7 @@ export function sendGuestCanonicalAction(action: GameAction): boolean {
     to: hostId,
     seat,
     key,
+    ...(sel ? { sel } : {}),
   });
 }
 

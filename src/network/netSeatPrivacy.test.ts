@@ -89,16 +89,29 @@ const handOf = (state: EngineState, seat: number): GameCard[] => cardsOf(state.p
  */
 function privateNames(state: EngineState): Array<{ name: string; where: string }> {
   const publicZone = new Set<string>();
+  const publicNames: string[] = [];
+  const notePublic = (name: unknown) => {
+    const text = String(name ?? '');
+    if (text && !publicZone.has(text)) {
+      publicZone.add(text);
+      publicNames.push(text);
+    }
+  };
   for (const p of state.players) {
-    for (const fg of (p.fieldGenerals as Array<{ general?: { name?: string } }> ?? [])) if (fg?.general?.name) publicZone.add(String(fg.general.name));
-    for (const c of cardsOf(p.graveyard)) if (c?.name) publicZone.add(String(c.name));
+    for (const fg of (p.fieldGenerals as Array<{ general?: { name?: string } }> ?? [])) notePublic(fg?.general?.name);
+    for (const c of cardsOf(p.graveyard)) notePublic(c?.name);
   }
-  for (const c of cardsOf(state.discardPile)) if (c?.name) publicZone.add(String(c.name));
+  for (const c of cardsOf(state.discardPile)) notePublic(c?.name);
   const out: Array<{ name: string; where: string }> = [];
   const seen = new Set<string>();
   const push = (name: unknown, where: string) => {
     const text = String(name ?? '');
     if (!text || publicZone.has(text) || seen.has(text)) return;
+    // 同名不同实例的子串碰撞（场上「转张飞」公开、池里另一张「张飞」私格）：名字是某个
+    // 公开长名的子串 ⇒ 字符串扫描分不开两个实例，按公开处理。产品的真保证＝hiddenCardRef
+    // 按**牌号落在哪一格**判定（netSeat 切片④），从不按名字比对，不受这里的影响。
+    // 2027-01-01 K-21② 后 12 局走子首次撞出此形状（4 条全为此类）。
+    if (publicNames.some(pub => pub !== text && pub.includes(text))) return;
     seen.add(text);
     out.push({ name: text, where });
   };
@@ -377,14 +390,17 @@ describe('真名册扫描：每一局、每一席、每一条标签都拿私格�
         if (!advanced) break;
       }
     }
-    // 下面三个数＝这一趟种子（1000…1011）固定跑出来的实测读数，钉死是为了证明这一趟
+    // 下面几个数＝这一趟种子（1000…1011）固定跑出来的实测读数，钉死是为了证明这一趟
     // 真的走遍了那两条路；哪天枚举面变了，这里会响，而不是悄悄变成"零命中"的空跑。
     // 2026-10-31 读法㈁（转换表 239 张卡进名册）之后现场复量：牌堆与候选面变大⇒三个数一起涨。
-    expect(labels).toBe(1378);
-    expect(kinds.DEPLOY_GENERAL).toBe(163);
-    expect(kinds.CHOOSE_OPTION).toBe(33);
+    // 2027-01-01 K-21②（抽卡窗补枚举 RESOLVE_BASE_LOSS）现场复量：结算步进清单后也被
+    // sweep 当动作走子，12 局轨迹整体移位 ⇒ 各计数按新走法重钉（结算步本身仅 3 条，其余涨幅来自走子移位）。
+    expect(labels).toBe(1459);
+    expect(kinds.DEPLOY_GENERAL).toBe(167);
+    expect(kinds.CHOOSE_OPTION).toBe(38);
+    expect(kinds.RESOLVE_BASE_LOSS).toBe(3);
     // 登场这一步在真名册里总能在动作者手里查到位置：位置引用不会退化成那句兜底的话。
-    expect(deployTotal).toBe(163);
+    expect(deployTotal).toBe(167);
     expect(hits).toEqual([]);
   });
 });

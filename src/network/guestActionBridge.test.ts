@@ -214,4 +214,81 @@ describe('与房主真实探针逐字对齐（2026-12-29 两端 2.9.41 复测回
     const legacy = createAction('DRAW', drawSeat, { fromGeneralPool: 0, fromCardPool: 5, reason: 'initial' });
     expect(keys.some(k => k.endsWith(`-${moveKeySuffix(legacy)}`))).toBe(false);
   });
+
+  it('K-21①：自选消耗（换一张＋调顺序）的部署编号命中真实清单，sel 与所选牌逐字对应', () => {
+    const st = realOpeningToInitialDraw();
+    const guestSeat = st.engineState.drawState!.playerId; // 初始抽卡自 players[0] 起 ⇒ 行动窗也从它起
+    const hostSeat = st.players.find(p => Number(p.id) !== Number(guestSeat))!.id;
+    // 收掉两家的初始抽卡窗，走到行动窗。
+    useGameStore.getState().confirmDraw();
+    useGameStore.getState().confirmDraw();
+    expect(useGameStore.getState().phase).toBe('playing');
+    // 把客席手牌摆成确定形状（探针与清单随后就在这份状态上现算——摆法不影响「真实」性）。
+    const gen = { id: 'dep_g', name: '部署将', faction: '魏', hp: 3, type: '武将', meleeAtk: 2, rangedAtk: 1, armor: 0, skills: [] };
+    const res = (i: number) => ({ id: `res${i}`, name: '材料', type: '材料' });
+    const hand = [gen, res(1), res(2), res(3)];
+    useGameStore.setState(s => ({
+      ...s,
+      engineState: {
+        ...s.engineState,
+        players: s.engineState.players.map(p => (Number(p.id) === Number(guestSeat) ? { ...p, hand } : p)),
+      },
+    }));
+    const arranged = useGameStore.getState();
+    expect(Number(arranged.engineState.currentPlayerId)).toBe(Number(guestSeat));
+    // 房主那份清单（真实探针现算）：部署这条的骨架消耗＝hand.filter(≠将).slice(0,3)。
+    const probe = probeSeatActions(arranged, guestSeat);
+    const moves = buildSeatMoves(arranged.engineState, probe);
+    const keys = moves.map(m => m.key);
+    expect(moves.some(m => m.kind === 'DEPLOY_GENERAL')).toBe(true);
+    const sent = attachGuestAtSeat(guestSeat, hostSeat);
+    receiveSeatMoves({ seat: guestSeat, items: moves.map(m => ({ key: m.key, label: m.label })), omitted: 0 });
+    const uninstall = installGuestActionBridge();
+    try {
+      // 自选：hand[3] 与 hand[1]（换了一张、还调了顺序）——旧尺下这一下查无此键＝静默无效。
+      const freePick = [hand[3], hand[1]];
+      expect(useGameStore.getState().deployGeneral(gen as never, 2, freePick as never)).toBe(true);
+      expect(sent).toHaveLength(1);
+      const msg = sent[0] as { t: string; key: string; sel?: number[] };
+      expect(msg.t).toBe('act');
+      expect(keys).toContain(msg.key);
+      expect(msg.sel).toEqual([3, 1]);
+      // 本机一个字节没动。
+      expect(useGameStore.getState().engineState).toBe(arranged.engineState);
+    } finally {
+      uninstall();
+      detachRoom();
+    }
+  });
+
+  it('K-21②：池抽干的抽卡窗里，「结算失去体力」编号命中真实清单（旧版清单里没有这一步⇒客机卡死）', () => {
+    const st = realOpeningToInitialDraw();
+    const guestSeat = st.engineState.drawState!.playerId;
+    const hostSeat = st.players.find(p => Number(p.id) !== Number(guestSeat))!.id;
+    // 按结算侧的真实挂法摆：这一席将领池抽干 ⇒ baseLossPending 挂在 drawState 上。
+    useGameStore.setState(s => ({
+      ...s,
+      engineState: {
+        ...s.engineState,
+        drawState: { ...s.engineState.drawState!, totalCards: 0, baseLossPending: true },
+        players: s.engineState.players.map(p => (Number(p.id) === Number(guestSeat) ? { ...p, generalPool: [] } : p)),
+      },
+    }));
+    const st2 = useGameStore.getState();
+    const probe = probeSeatActions(st2, guestSeat);
+    const moves = buildSeatMoves(st2.engineState, probe);
+    expect(moves[0].kind).toBe('RESOLVE_BASE_LOSS');
+    const resolveEntry = moves.find(m => m.kind === 'RESOLVE_BASE_LOSS')!;
+    const sent = attachGuestAtSeat(guestSeat, hostSeat);
+    receiveSeatMoves({ seat: guestSeat, items: moves.map(m => ({ key: m.key, label: m.label })), omitted: 0 });
+    const uninstall = installGuestActionBridge();
+    try {
+      useGameStore.getState().resolvePendingDrawLoss();
+      expect(sent).toHaveLength(1);
+      expect((sent[0] as { key: string }).key).toBe(resolveEntry.key);
+    } finally {
+      uninstall();
+      detachRoom();
+    }
+  });
 });

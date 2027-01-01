@@ -19,6 +19,7 @@ import type { GameAction } from '../action/ActionTypes';
 import type { EngineState } from '../core/GameState';
 import {
   MOVE_REFUSAL,
+  applyGuestSelection,
   buildSeatMap,
   buildSeatMoves,
   capSeatMoves,
@@ -29,8 +30,8 @@ import {
 } from './netSeat';
 import type { NetEnvelope, NetPeer, NetSeatRow } from './netProtocol';
 
-/** 客人交回来的那一条：谁发的、点哪一席、哪个编号。 */
-export type IncomingAction = { peer: string; seat: number; key: string };
+/** 客人交回来的那一条：谁发的、点哪一席、哪个编号；消耗类动作可另带手牌位置（选择旁路，K-21①）。 */
+export type IncomingAction = { peer: string; seat: number; key: string; sel?: number[] };
 
 export type HostAuthorityDeps = {
   /** 房主连线里自己的那个 id（三份信封的发话人）。 */
@@ -137,7 +138,7 @@ export function startHostAuthority(deps: HostAuthorityDeps): HostAuthority {
       lastStateRef = null;
       publish(true);
     },
-    handleAction: ({ peer, seat, key }) => {
+    handleAction: ({ peer, seat, key, sel }) => {
       const state = deps.readState();
       const row = seatMapOf(state).find((r) => r.seat === seat);
       if (!row) {
@@ -165,7 +166,15 @@ export function startHostAuthority(deps: HostAuthorityDeps): HostAuthority {
         refuse(peer, key, MOVE_REFUSAL.stale);
         return;
       }
-      if (!deps.execute(seat, actions[index])) {
+      // 选择旁路（K-21①，v2.9.43）：客人随编号带来的手牌位置代进**房主自己那份**骨架动作
+      // ——代入之后仍是房主的动作，validator＋resolver 全程重判，客人字节依旧不当牌用。
+      // 代不进去（位置越出这一席的手牌）＝客人的手牌视图过期，退回并说明，绝不静默按骨架消耗。
+      const chosen = applyGuestSelection(actions[index], sel, state);
+      if (!chosen) {
+        refuse(peer, key, MOVE_REFUSAL.badSelection);
+        return;
+      }
+      if (!deps.execute(seat, chosen)) {
         refuse(peer, key, MOVE_REFUSAL.notExecuted);
         return;
       }

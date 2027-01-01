@@ -349,7 +349,13 @@ function hostStep(
   if (envelope.t === 'act') {
     if (envelope.to !== state.selfId) return { state, sends: [] };
     if (!state.peers.some((p) => p.id === envelope.from && p.role === 'guest')) return { state, sends: [] };
-    return { state, sends: [], action: { peer: envelope.from, seat: envelope.seat, key: envelope.key } };
+    // 选择旁路（K-21①）：`sel` 原样随行——它只是「手牌第几张」的位置表达式，
+    // 合法性一个字不在这里判（见 components/NetRoomBridge 与 netSeat.applyGuestSelection）。
+    return {
+      state,
+      sends: [],
+      action: { peer: envelope.from, seat: envelope.seat, key: envelope.key, ...(envelope.sel ? { sel: envelope.sel } : {}) },
+    };
   }
 
   // 切片⑤a：客人那一颗准备钮。把关的两句与上面一模一样（这条是发给我的、发信人确实是名册上的
@@ -437,8 +443,9 @@ export function joinRoom(
     /**
      * J4（房主侧）：某位客人交回来的一步。到这里为止线上传的只有"席位＋编号"，
      * 接线那头拿房主当下的局面**当场重算**这张清单，对得上才走，对不上退回并说明。
+     * `sel`＝选择旁路（K-21①）：消耗牌在动作者自己手牌里的位置，原样搬运、不判合法性。
      */
-    onAction?: (msg: { peer: string; seat: number; key: string }) => void;
+    onAction?: (msg: { peer: string; seat: number; key: string; sel?: number[] }) => void;
     /** J4（客人侧）：房主宣布的席位表（我坐哪一席、别人坐哪一席）。 */
     onSeatMap?: (rows: NetSeatRow[]) => void;
     /** J4（客人侧）：房主算给**我这一席**的那张清单（含"还有几条没列出来"那个数）。 */
