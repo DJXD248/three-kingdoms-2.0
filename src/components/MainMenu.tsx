@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { clearLocalGameSnapshot, readLocalGameSnapshot } from '../store/localGameSnapshot';
 import pkg from '../../package.json';
 import AiBattleConfig from './AiBattleConfig';
-import OnlineLobby from './OnlineLobby';
+import { openOnlineLobby } from '../network/netRoom';
 
 export default function MainMenu() {
   const setPhase = useGameStore(s => s.setPhase);
   const developerMode = useGameStore(s => s.developerMode);
   const [showStartOptions, setShowStartOptions] = useState(false);
-  const [showOnlineLobby, setShowOnlineLobby] = useState(false);
+  // 联机房间（OnlineLobby）住在 App 最外层：主菜单一卸载它不跟着没，对局结束后「再来一局」也能再亮出来。
   const [showAiBattle, setShowAiBattle] = useState(false);
   const [hasSavedGame, setHasSavedGame] = useState(() => readLocalGameSnapshot() !== null);
 
@@ -119,7 +119,7 @@ export default function MainMenu() {
             <MenuButton onClick={() => setPhase('createRoom')} icon="🏠">
               本地游戏
             </MenuButton>
-            <MenuButton onClick={() => setShowOnlineLobby(true)} icon="🌐">
+            <MenuButton onClick={() => openOnlineLobby()} icon="🌐">
               联网对战
             </MenuButton>
             <button 
@@ -139,7 +139,6 @@ export default function MainMenu() {
       </div>
 
       {showAiBattle && <AiBattleConfig onClose={() => setShowAiBattle(false)} />}
-      {showOnlineLobby && <OnlineLobby onClose={() => setShowOnlineLobby(false)} />}
     </div>
   );
 }

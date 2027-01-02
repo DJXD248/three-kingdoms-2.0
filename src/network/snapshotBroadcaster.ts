@@ -28,6 +28,12 @@ export type BroadcasterDeps = {
   send: (view: EngineState, to: string) => boolean;
   /** 房间里现在有哪些收件人、各坐哪一席。空数组＝没人可发，连遮蔽视图都不用算。 */
   recipients: () => SnapshotRecipient[];
+  /**
+   * 这一份局面不该往外发时返回 true（例如房主回到主菜单／刚建好名册还没开局的那一瞬）：
+   * 仍然记下"这一份已经看过了"，但一条都不发——对局结束后房主点「解散房间」回主菜单时，
+   * 客人绝不能被一帧空局面的快照顺手拽回主菜单。
+   */
+  skip?: (state: EngineState) => boolean;
   now?: () => number;
   schedule?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   cancel?: (handle: ReturnType<typeof setTimeout>) => void;
@@ -61,6 +67,7 @@ export function startSnapshotBroadcaster(deps: BroadcasterDeps): SnapshotBroadca
     pending = false;
     const state = deps.readState();
     lastStateRef = state;
+    if (deps.skip?.(state)) return;
     const targets = deps.recipients();
     if (targets.length === 0) return;
     // 按席位去重：坐同一席的收件人共用一份视图，一份局面至多算 players.length 遍。

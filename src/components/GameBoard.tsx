@@ -92,6 +92,12 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
   // 还差谁没答；窗口没挂＝`null`（画面空出来，不加一句没影的话）。
   const guestAsk=useSyncExternalStore(subscribeNetRoom, getGuestAsk, getGuestAsk);
   const guestMoves=useSyncExternalStore(subscribeNetRoom, getSeatMoves, getSeatMoves);
+  const statusPhase=useGameStore(s=>s.phase);
+  const statusDrawContext=useGameStore(s=>s.drawContext);
+  const statusTurnPhase=useGameStore(s=>s.turnPhase);
+  const netRoom=useSyncExternalStore(subscribeNetRoom, getActiveRoom, getActiveRoom);
+  /** 联机里这一席不归我这台机器坐时：仍可检视场上卡牌（只读），但一切操作入口照旧锁住。本地 AI 席闸不受影响。 */
+  const inspectLocked=seatLocked && netRoom!==null;
   /** 窗口那一份题面（窄投影）：窗口没挂＝`null`，本地角标钉死在一条控制流上才敢用。 */
   const guestTurnEndAsk=guestAsk?.turnEndAsk ?? null;
   /** 问窗的答案走的是席位号＋编号：从房主算给你这一席的清单里挑出对应的那一格（动作者留在
@@ -220,6 +226,13 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
   }
 
   const cp=players[cpi] ?? players.find(p => p.isAlive !== false) ?? players[0];
+  // 左上角那行「玩家X的回合：正在抽卡／正在行动／正在结束回合」——只读 store 现成的阶段读数。
+  const statusPlayerId=statusPhase==='drawing'&&statusDrawContext?statusDrawContext.playerId:cp?.id;
+  const statusPlayer=players.find(p=>p.id===statusPlayerId)??cp;
+  const statusStage=statusPhase==='drawing'||statusTurnPhase==='draw'
+    ?'正在抽卡'
+    :(turnEndAsk||guestTurnEndAsk||statusTurnPhase==='end'?'正在结束回合':'正在行动');
+  const turnStatusText=`${statusPlayer?.name??''}的回合：${statusStage}`;
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
@@ -235,12 +248,12 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
   const validTgts=useMemo(()=>atkGen?getValidTargets(atkGen,players,atkRanged,engineState.statModifiers):[],[atkGen,players,atkRanged,engineState.statModifiers]);
 
   const deckPreview = useMemo(() => {
-    if (!showDeck) return [] as GameCard[];
+    if (!showDeck || seatLocked) return [] as GameCard[];
     return [...cardDeck].sort((a, b) => {
       const orderDiff = cardTypeOrder[a.type] - cardTypeOrder[b.type];
       return orderDiff !== 0 ? orderDiff : a.name.localeCompare(b.name, 'zh-CN');
     });
-  }, [showDeck, cardDeck]);
+  }, [showDeck, cardDeck, seatLocked]);
 
   const deckTypeCounts = useMemo(() => ({
     粮草: cardDeck.filter(c => c.type === '粮草').length,
@@ -250,13 +263,13 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
 
   const generalPoolPreview = useMemo(() => {
     if (!cp) return [] as General[];
-    if (!showGeneralPool) return [] as General[];
+    if (!showGeneralPool || seatLocked) return [] as General[];
     return [...cp.generalPool].sort((a, b) => {
       if (a.type !== b.type) return a.type === '武将' ? -1 : 1;
       if (a.faction !== b.faction) return a.faction.localeCompare(b.faction, 'zh-CN');
       return a.name.localeCompare(b.name, 'zh-CN');
     });
-  }, [showGeneralPool, cp]);
+  }, [showGeneralPool, cp, seatLocked]);
 
   const generalPoolCounts = useMemo(() => {
     if (!cp) return { 武将: 0, 文将: 0, 魏: 0, 蜀: 0, 吴: 0, 群: 0, 晋: 0 };
@@ -357,7 +370,6 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
   // 视角轴与动手轴分家：`activeIndex` 管"谁在动手"（手牌、征召名单、登场合法性、高亮），
   // `viewIndex` 只管"哪一席画在下面"。本地没人传 viewSeat ⇒ 两者恒等 ⇒ 画面一字不差。
   const viewIndex=resolveViewIndex(players, activeIndex, viewSeat);
-  const cpColor=factionColors[cp.faction!]||'#eab308';
 
   // ── find generals at positions ──
   const allFg=players.flatMap(p=>p.fieldGenerals);
@@ -453,6 +465,7 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
   const cancelArm=()=>{setArmGen(null);setArmCards([]);setVm('board');};
 
   const clickFg=(fg:FieldGeneral)=>{
+    if(inspectLocked){setIns({type:'fieldGeneral',fieldGeneral:fg,playerId:fg.ownerId});setVm('inspect');return;}
     if(atkCard&&atkGen&&validTgts.some(t=>t.id===getRuntimeCardId(fg.general))&&getRuntimeCardId(fg.general)!==getRuntimeCardId(atkGen.general)){doAtk(getRuntimeCardId(fg.general));return;}
     setIns({type:'fieldGeneral',fieldGeneral:fg,playerId:fg.ownerId});setVm('inspect');
   };
@@ -506,12 +519,16 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
       generalHit || generalHeal ? 'rgba(0,0,0,0.46)' : 'rgba(0,0,0,0.40)'
     ) : null;
     return(<button type="button"
-      onClick={()=>{if(fg)askSlotClick(fg,ask);else if(canDep)doDeploy(slot===0?0:2);else if(moveTarget)chooseMoveTarget({zone,slot,areaOwnerId:areaOwner.id});}}
+      onClick={()=>{
+        if(inspectLocked){if(fg)clickFg(fg);return;}
+        if(fg)askSlotClick(fg,ask);else if(canDep)doDeploy(slot===0?0:2);else if(moveTarget)chooseMoveTarget({zone,slot,areaOwnerId:areaOwner.id});
+      }}
       onMouseEnter={()=>fg&&_onTargetHover(getRuntimeCardId(fg.general),fg)}
       onMouseLeave={_clearPreview}
       className={`relative flex h-[88px] w-[72px] items-center justify-center rounded-lg border-2 transition-all ${(fg||canDep||moveTarget)?'cursor-pointer hover:brightness-125':'cursor-default'} ${atkFg?'animate-pulse ring-2 ring-red-500':''} ${moveTarget?'animate-pulse ring-2 ring-cyan-400':''} ${askBlue?'animate-pulse ring-2 ring-cyan-400':''} ${askYellow?'ring-2 ring-amber-400':''} ${generalHit?'animate-base-hit':''}`}
       style={{
         ...(generalVisual ?? {}),
+        ...(inspectLocked&&fg?{pointerEvents:'auto' as const}:{}),
         borderColor: moveTarget ? '#22d3ee' : atkFg ? '#ef4444' : fg ? (generalVisual?.borderColor ?? fgColor) : canDep ? '#22c55e' : `${bc}55`,
         ...(fg ? {} : { background: canDep ? 'rgba(34,197,94,0.12)' : moveTarget ? 'rgba(34,211,238,0.12)' : 'rgba(0,0,0,0.28)' }),
       }}>
@@ -535,10 +552,11 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
       o?.faction,
       generalHit || generalHeal ? 'rgba(0,0,0,0.46)' : 'rgba(0,0,0,0.40)'
     ) : null;
-    return(<button type="button" onClick={()=>{if(fg)askSlotClick(fg,ask);else if(moveTarget)chooseMoveTarget({zone:'battle',slot,areaOwnerId:null});}} onMouseEnter={()=>fg&&_onTargetHover(getRuntimeCardId(fg.general),fg)} onMouseLeave={_clearPreview}
+    return(<button type="button" onClick={()=>{if(inspectLocked){if(fg)clickFg(fg);return;}if(fg)askSlotClick(fg,ask);else if(moveTarget)chooseMoveTarget({zone:'battle',slot,areaOwnerId:null});}} onMouseEnter={()=>fg&&_onTargetHover(getRuntimeCardId(fg.general),fg)} onMouseLeave={_clearPreview}
       className={`flex h-[88px] w-[72px] items-center justify-center rounded-lg border-2 transition-all ${fg||moveTarget?'cursor-pointer hover:brightness-125':'cursor-default'} ${atkOk?'animate-pulse ring-2 ring-red-500':''} ${moveTarget?'animate-pulse ring-2 ring-cyan-400':''} ${askBlue?'animate-pulse ring-2 ring-cyan-400':''} ${askYellow?'ring-2 ring-amber-400':''} ${generalHit?'animate-base-hit':''}`}
       style={{
         ...(generalVisual ?? {}),
+        ...(inspectLocked&&fg?{pointerEvents:'auto' as const}:{}),
         borderColor: moveTarget ? '#22d3ee' : atkOk ? '#ef4444' : fg ? (generalVisual?.borderColor ?? c) : '#333',
         ...(fg ? {} : { background: moveTarget ? 'rgba(34,211,238,0.12)' : 'rgba(0,0,0,0.4)' }),
       }}>
@@ -591,7 +609,7 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
       </button>
       {/* top bar */}
       <div style={{pointerEvents: seatLocked ? 'none' : undefined}} className="z-20 flex flex-shrink-0 items-center justify-between border-b border-amber-800/20 bg-black/60 px-2 sm:px-4 py-1 sm:py-1.5">
-        <div className="flex items-center gap-2 sm:gap-4"><span className="text-xs sm:text-sm font-bold text-amber-400">第{round}轮</span><span className="text-xs sm:text-sm text-amber-100">回合：<span style={{color:cpColor}}>{cp.name}</span></span></div>
+        <div className="flex items-center gap-2 sm:gap-4"><span className="text-xs sm:text-sm font-bold text-amber-400">第{round}轮</span><span data-role="turn-status" className="text-xs sm:text-sm font-bold text-amber-100">{turnStatusText}</span></div>
         <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
           <button onClick={()=>setShowGeneralPool(true)} className="rounded border border-emerald-800/30 bg-emerald-900/30 px-2.5 py-1 text-xs text-emerald-300">👤将领池({cp.generalPool.length})</button>
           <button onClick={()=>setShowDeck(true)} className="rounded border border-blue-800/30 bg-blue-900/30 px-2.5 py-1 text-xs text-blue-300">🎴抽牌堆({cardDeck.length})</button>
@@ -842,7 +860,7 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
         <div className="mx-4 w-full max-w-md rounded-2xl border border-amber-600/40 bg-gradient-to-b from-gray-900 via-gray-900 to-black p-6 shadow-2xl" onClick={e=>e.stopPropagation()}>
           {(ins.type==='general'||ins.type==='fieldGeneral')?(()=>{
             const g=ins.general||ins.fieldGeneral?.general;if(!g)return null;
-            const fg=ins.fieldGeneral; const own=fg?fg.ownerId===cp.id:false;
+            const fg=ins.fieldGeneral; const own=fg?(inspectLocked?false:fg.ownerId===cp.id):false;
             const isSch=g.type==='文将'; const isWar=g.type==='武将';
             const moveOk=fg?canFieldGeneralMove(fg,players):false;
             const meleeN=fg?getValidTargets(fg,players,false,engineState.statModifiers).length:0;
@@ -865,7 +883,7 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
             const canArm=!!(fg&&own&&!fg.isArming&&fg.currentArmor<maxHpOf(fg)&&armorInHand>0);
             // Deploy: check camp has free slot
             const campFree=hasFreeCampSlot(cp.id,players);
-            const canDeploy=!fg&&ins.type==='general'&&campFree&&cp.hand.length>1;
+            const canDeploy=!fg&&ins.type==='general'&&campFree&&cp.hand.length>1&&!inspectLocked;
             // 拍 3 ㈂：详情面板里那一格读的仍是**同一份候选账**（按运行时卡号取该将领那几枚），
             // 蓝＝给了发动的钮（走 store 既有的 `activateTurnEndSkill`＝canonical ACTIVATE_SKILL），
             // 黄＝把 `disabledReason` 原文写在脸上。**不许**拿悬停 `title=` 当交付（在册判据 §12-112：
@@ -892,7 +910,7 @@ export default function GameBoard({ viewSeat = null, seatLocked = false }: GameB
               {fg&&own&&isSch&&fg.justDeployed&&!fg.isArming&&<p className="mb-2 text-center text-xs text-amber-500/60">📜文将登场回合只能移动或攻击其一</p>}
               {fg&&own&&inEnemy&&<p className="mb-2 text-center text-xs text-yellow-500/60">⚠️ 敌方区域：补给多烧 1 张手牌，这张只算代价、不算回复（交 3 张只回 2 点）</p>}
               <div className="mb-4"><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-amber-400/80">技能</h3><div className="flex flex-wrap gap-1.5">{getGeneralWithEdits(g).skills.map((s,i)=><div key={i} className="rounded-lg border border-amber-700/20 bg-amber-900/30 px-2.5 py-1 text-xs font-medium text-amber-200"><span className="font-bold">{s.name}</span>{tagsOf(s).map(t=><span key={t} className="ml-1 text-[9px] px-1 py-0.5 rounded-full font-bold border" style={{color:skillTagColors[t],borderColor:skillTagColors[t]+'50',backgroundColor:skillTagColors[t]+'15'}} title={skillTagMeanings[t]}>{t}</span>)}{s.description&&<span className="text-amber-300/50 text-[10px] ml-1">— {s.description}</span>}{s.pendingSegments?.length?<SkillPendingNotice skill={s}/>:null}</div>)}</div></div>
-              {askForThis.length>0&&<div className="mb-4 rounded-lg border border-amber-700/40 bg-black/40 p-2">
+              {!inspectLocked&&askForThis.length>0&&<div className="mb-4 rounded-lg border border-amber-700/40 bg-black/40 p-2">
                 <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-amber-400/80">🌙 回合结束</h3>
                 <div className="flex flex-col gap-1.5">{askForThis.map(candidate=>candidate.activatable
                   ? <button key={candidate.skillId} type="button" onClick={()=>{if(activateTurnEndSkill(candidate.skillId,candidate.generalId)){setIns(null);setVm('board');}}} className="rounded-lg border border-amber-600/60 bg-amber-900/50 px-3 py-1.5 text-left text-xs font-bold text-amber-100 hover:bg-amber-800/60">⚡ 发动【{candidate.skillName}】</button>

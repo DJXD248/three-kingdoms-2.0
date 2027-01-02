@@ -23,6 +23,11 @@ export type HostReady = {
   syncNow: () => void;
   /** 某位客人交回他那颗钮。（到这里已经只可能是"名册上的客人＋一个布尔"，见 netSession 那条闸。） */
   noteMark: (peer: string, on: boolean) => void;
+  /**
+   * 清空所有人的准备记号并立刻重发一张全新的表（对局结束后「再来一局」用）：
+   * 上一局点过的准备不作数，每位客人要重新点一次，房主的「开始游戏」也重新变灰等他们点完。
+   */
+  reset: () => void;
 };
 
 export function startHostReady(deps: {
@@ -56,6 +61,13 @@ export function startHostReady(deps: {
     syncNow,
     noteMark: (peer, on) => {
       marks = markReady(marks, peer, on);
+      syncNow();
+    },
+    reset: () => {
+      marks = {};
+      // 清掉上一张表的那份记忆：哪怕"清零后的这张表"与上一张长得一样，也要真的重发一遍，
+      // 否则刚点过准备的客人屏上还挂着上一局的「✓ 已准备」。
+      last = null;
       syncNow();
     },
   };

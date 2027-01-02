@@ -6,7 +6,7 @@
  * ㈠钮存在且 `disabled`（`aria-disabled` 同步给读屏软件）＋那句话点名；
  * ㈡按下去不触发开局（不是"看着按不动、其实走进了 store"）；
  * ㈢客人退掉／判成掉线 ⇒ 闸门当场重算，不出现"永远等一个已经不在的人"；
- * ㈣本地热座与客人那台机器**一个字都不受影响**——那颗钮照旧一按就走。
+ * ㈣本地热座**一个字都不受影响**——那颗钮照旧一按就走；客人那台机器没有这颗钮（房主在联机房间里点开始，全员一起进局）。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -183,15 +183,15 @@ describe('房主那台机器：客人没点齐 ⇒ 钮按不下去，但话说�
   });
 });
 
-describe('客人那台机器：闸门不是他的事（他没有"开始游戏"这颗钮的管辖权）', () => {
-  it('即使照抄来的表上有人没准备，客人这侧的钮照旧亮、照旧点得动', () => {
+describe('客人那台机器：没有「开始游戏」这颗钮（开始由房主在联机房间里点，全员一起进局）', () => {
+  it('客人这页根本不出现「开始游戏」，只留一句等房主的提示；store 停在 lobby 不动', () => {
     attachRoom(room('guest', [GUEST_A, GUEST_B]));
     receiveReadyTable([{ peer: 'a', name: '客人甲', on: false, counted: true }]);
     useGameStore.setState({ phase: 'lobby' });
     render(<Lobby />);
-    expect(startButton().hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByRole('button', { name: /开始游戏/ })).toBeNull();
+    expect(body()).toContain('等房主在联机房间里点「开始游戏」');
     expect(body()).not.toContain('还在等');
-    fireEvent.click(startButton());
-    expect(useGameStore.getState().phase).toBe('diceRoll');
+    expect(useGameStore.getState().phase).toBe('lobby');
   });
 });

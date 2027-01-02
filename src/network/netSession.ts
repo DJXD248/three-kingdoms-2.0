@@ -110,6 +110,23 @@ export type StepResult = {
    * 另一格来源不采纳。
    */
   ask?: NarrowQuestionFace;
+  /**
+   * 对局结束后的「再来一局」（客人侧）：房主发来 `rematch` ⇒ 这一台机器跟着清掉上一局、
+   * 回到联机房间界面等房主重新开局。只认名册上那位房主发来的那一份。
+   */
+  rematch?: true;
+  /** 对局结束后的「再来一局」（房主侧）：某位客人发来 `rematchask`，请房主开新一局。 */
+  rematchAsk?: { peer: string };
+  /**
+   * 联机大厅的「电脑补位」（客人侧）：房主发来 `lobbyai` 的目标总人数（2~4；0＝清掉设置＝不加电脑）。
+   * 只认名册上那位房主发来的；电脑几台由双方用同一条规则从「真人数 + 目标」算出来，这里只搬这一个数。
+   */
+  lobbyAi?: number;
+  /**
+   * 客人侧：房主本人发来 `bye`（＝房主解散了房间）。这一格只报事实，不替客人退回主菜单——
+   * 客人还留在结算画面，自己决定什么时候离开（对局结束后主菜单不能被一帧快照硬拽回去）。
+   */
+  hostLeft?: true;
 };
 
 export function newPeerId(): string {
@@ -303,6 +320,23 @@ export function stepSession(
       saw,
     };
   }
+  // ── 对局结束后的两条：房主自己不来（`bye`）、或房主发起「再来一局」──
+  if (envelope.t === 'bye') {
+    const fromHost = state.peers.some((p) => p.id === envelope.from && p.role === 'host');
+    if (fromHost) return { state: { ...state, phase: 'left', note: '房主已解散房间' }, sends: [], saw, hostLeft: true };
+    return { state, sends: [], saw };
+  }
+  if (envelope.t === 'rematch') {
+    const fromHost = state.peers.some((p) => p.id === envelope.from && p.role === 'host');
+    if (!fromHost) return { state, sends: [], saw };
+    return { state, sends: [], rematch: true, saw };
+  }
+  // 联机大厅的电脑补位：只有房主能定目标人数，客人只照抄这一个数（不是房主发的就丢）。
+  if (envelope.t === 'lobbyai') {
+    const fromHost = state.peers.some((p) => p.id === envelope.from && p.role === 'host');
+    if (!fromHost) return { state, sends: [], saw };
+    return { state, sends: [], lobbyAi: envelope.target, saw };
+  }
   return { state, sends: [], saw };
 }
 
@@ -379,6 +413,13 @@ function hostStep(
     if (envelope.to !== state.selfId) return { state, sends: [] };
     if (!state.peers.some((p) => p.id === envelope.from && p.role === 'guest')) return { state, sends: [] };
     return { state, sends: [], draft: { kind: 'confirm', peer: envelope.from } };
+  }
+
+  // 对局结束后客人那一侧的「再来一局」请求：只认名册上的客人、只认指名发给房主的这一条。
+  if (envelope.t === 'rematchask') {
+    if (envelope.to !== state.selfId) return { state, sends: [] };
+    if (!state.peers.some((p) => p.id === envelope.from && p.role === 'guest')) return { state, sends: [] };
+    return { state, sends: [], rematchAsk: { peer: envelope.from } };
   }
 
   // 客人之间互发的消息、以及发给别人的 welcome/refuse/roster，房主一概不当名册用。
@@ -484,6 +525,20 @@ export function joinRoom(
      * 不提供这一格 ⇒ 不启动自查定时器，老调用方与老测试零影响。
      */
     onHostLink?: (state: HostLinkState) => void;
+    /**
+     * 对局结束后房主发起的「再来一局」（客人侧）：只有名册上那位房主发来 `rematch` 才会回调。
+     * 收不收、清不清上一局由接线那一头决定（这里只报"房主开了新一局"）。
+     */
+    onRematch?: () => void;
+    /** 对局结束后客人请房主开新一局（房主侧）：只认名册上那位客人发来的 `rematchask`。 */
+    onRematchAsk?: (msg: { peer: string }) => void;
+    /** 客人侧：房主本人发来 `bye`（解散房间）。只报事实，不替客人换屏。 */
+    onHostLeft?: () => void;
+    /**
+     * 联机大厅的电脑补位（客人侧）：只有名册上那位房主发来 `lobbyai` 才会回调，
+     * 交回的只是目标总人数（2~4；0＝清掉设置）。客人只照抄这一个数，电脑台数界面自己按同一条规则算。
+     */
+    onLobbyAi?: (target: number) => void;
   },
   onChange: (state: SessionState) => void,
 ): RoomConnection {
@@ -613,6 +668,13 @@ export function joinRoom(
     if (next.draftProgress) args.onDraftProgress?.(next.draftProgress);
     // 切片⑤c：那一格候选名单同理——而且能走到这一行的，已经是"房主发的、收件人是我"的那一份。
     if (next.draftList) args.onDraftList?.(next.draftList);
+    // 对局结束后的「再来一局」：客人收到房主的 rematch、房主收到客人的 rematchask；
+    // 房主解散房间（bye）只报事实——客人留在结算画面自己决定何时走，绝不被硬拽回主菜单。
+    if (next.rematch) args.onRematch?.();
+    if (next.rematchAsk) args.onRematchAsk?.(next.rematchAsk);
+    if (next.hostLeft) args.onHostLeft?.();
+    // 联机大厅的电脑补位：0 是合法值（清掉设置＝不加电脑），所以判的是 undefined 而不是 truthy。
+    if (next.lobbyAi !== undefined) args.onLobbyAi?.(next.lobbyAi);
   };
 
   link = openNetLink(args.url, {

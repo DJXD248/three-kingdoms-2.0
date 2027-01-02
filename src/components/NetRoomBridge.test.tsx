@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import NetRoomBridge from './NetRoomBridge';
-import { attachRoom, bumpNetRoom, deliverHostAction, deliverHostDraft, deliverHostReady, detachRoom, getDraftList, getDraftProgress, getReadyTable, getSeatMap, getStartGate, receiveGuestSnapshot, type ActiveRoom } from '../network/netRoom';
+import { attachRoom, bumpNetRoom, deliverHostAction, deliverHostDraft, deliverHostReady, detachRoom, getDraftList, getDraftProgress, getReadyTable, getSeatMap, getStartGate, receiveGuestSnapshot, setLobbySeatTarget, type ActiveRoom } from '../network/netRoom';
 import type { RoomConnection } from '../network/netSession';
 import type { EngineState } from '../core/GameState';
 import type { TurnEndAsk } from '../store/gameStoreTypes';
@@ -1062,5 +1062,36 @@ describe('NetRoomBridge：客机把房主快照镜像进自己的 store（2026-1
     expect(useGameStore.getState().engineState).toBe(state);
     expect(useGameStore.getState().phase).toBe('playing');
     expect(sent).toHaveLength(0); // 客人不回灌、不发快照
+  });
+});
+
+describe('联机大厅电脑补位：房主接线把目标人数补发给客人（包括后来进房的客人）', () => {
+  it('接线启动时定过目标 ⇒ 发一条 lobbyai；名册变了再补发一次；没定过就不发', async () => {
+    useGameStore.getState().resetGame();
+    const { room, sent } = fakeRoom(true);
+    setEngine(engineState('a'));
+    attachRoom(room);
+    setLobbySeatTarget(3);
+    render(<NetRoomBridge />);
+    await wait(30);
+    expect(wire(sent, 'lobbyai')).toEqual([{ t: 'lobbyai', from: 'host-1', target: 3 }]);
+
+    // 又来一位客人（名册变了）⇒ 新来的人也要知道这一桌定了几个人。
+    (room.connection.state.peers as Array<{ id: string; name: string; role: 'host' | 'guest' }>)
+      .push({ id: 'g-2', name: '客人乙', role: 'guest' });
+    bumpNetRoom();
+    await wait(30);
+    expect(wire(sent, 'lobbyai')).toHaveLength(2);
+    expect(wire(sent, 'lobbyai')[1]).toEqual({ t: 'lobbyai', from: 'host-1', target: 3 });
+  });
+
+  it('没定过目标（null）⇒ 一条 lobbyai 都不发（客人那边默认不加电脑，与房主一致）', async () => {
+    useGameStore.getState().resetGame();
+    const { room, sent } = fakeRoom(true);
+    setEngine(engineState('a'));
+    attachRoom(room);
+    render(<NetRoomBridge />);
+    await wait(30);
+    expect(wire(sent, 'lobbyai')).toHaveLength(0);
   });
 });

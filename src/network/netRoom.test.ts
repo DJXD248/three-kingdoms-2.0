@@ -14,6 +14,7 @@ import {
   getDraftList,
   getDraftProgress,
   getGuestSnapshot,
+  getLobbySeatTarget,
   getMyNetSeat,
   getNetStatus,
   getReadyTable,
@@ -24,6 +25,7 @@ import {
   receiveDraftList,
   receiveDraftProgress,
   receiveGuestSnapshot,
+  receiveLobbySeatTarget,
   receiveNetStatus,
   receiveReadyTable,
   receiveRefusal,
@@ -31,6 +33,7 @@ import {
   receiveSeatMoves,
   setHostDraftSink,
   setHostReadySink,
+  setLobbySeatTarget,
   subscribeNetRoom,
 } from './netRoom';
 import type { IncomingDraft } from './netDraftList';
@@ -685,5 +688,59 @@ describe('⑤d 拒话与交回来的那两下也住这一格', () => {
     setHostDraftSink(null);
     expect(deliverHostDraft({ kind: 'pick', peer: 'a', key: 'm1' })).toBe(false);
     expect(got).toHaveLength(2);
+  });
+});
+
+describe('联机大厅的电脑补位目标（2027-01-02）：房主写、客人照抄、离房清空', () => {
+  const roomOf = (conn = fakeConnection()) => ({
+    role: 'host' as const, name: '房主', roomCode: 'ROOMAA', ticket: 'TK4TK4TK4TK4',
+    address: 'ws://x', url: 'ws://x/ROOMAA', connection: conn as never,
+  });
+
+  it('房主设定：只收 2~4 的整数；别的值一律当成"清掉设置"（null）；没变不惊动界面', () => {
+    expect(getLobbySeatTarget()).toBeNull();
+    expect(setLobbySeatTarget(3)).toBe(true);
+    expect(getLobbySeatTarget()).toBe(3);
+    expect(setLobbySeatTarget(3)).toBe(false);
+    expect(setLobbySeatTarget(4)).toBe(true);
+    expect(getLobbySeatTarget()).toBe(4);
+    setLobbySeatTarget(9);
+    expect(getLobbySeatTarget()).toBeNull();
+    expect(setLobbySeatTarget(1)).toBe(false); // 已经是 null：不动
+    expect(getLobbySeatTarget()).toBeNull();
+    setLobbySeatTarget(2);
+    expect(getLobbySeatTarget()).toBe(2);
+    setLobbySeatTarget(null);
+    expect(getLobbySeatTarget()).toBeNull();
+  });
+
+  it('客人照抄房主的值：2~4 记下，0 或越界＝清掉；同样的值再来一遍不重复通知', () => {
+    const seen = vi.fn();
+    const off = subscribeNetRoom(seen);
+    expect(receiveLobbySeatTarget(4)).toBe(true);
+    expect(getLobbySeatTarget()).toBe(4);
+    expect(receiveLobbySeatTarget(4)).toBe(false);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(receiveLobbySeatTarget(0)).toBe(true);
+    expect(getLobbySeatTarget()).toBeNull();
+    expect(seen).toHaveBeenCalledTimes(2);
+    expect(receiveLobbySeatTarget(1)).toBe(false);
+    expect(receiveLobbySeatTarget(7)).toBe(false);
+    expect(getLobbySeatTarget()).toBeNull();
+    off();
+  });
+
+  it('进房/离房/换房都会清空这一格：新房间不继承上一间的电脑设置', () => {
+    attachRoom(roomOf());
+    setLobbySeatTarget(3);
+    expect(getLobbySeatTarget()).toBe(3);
+    detachRoom();
+    expect(getLobbySeatTarget()).toBeNull();
+
+    attachRoom(roomOf());
+    setLobbySeatTarget(4);
+    // 换到另一间房（attachRoom 会先给上一间道别）：同样清空。
+    attachRoom(roomOf());
+    expect(getLobbySeatTarget()).toBeNull();
   });
 });

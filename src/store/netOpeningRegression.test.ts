@@ -20,7 +20,10 @@ describe('联网窗口「开始游戏」的开局前置', () => {
     const at = lobbySource.indexOf('⚔️ 开始游戏');
     expect(at).toBeGreaterThan(0);
     const handler = lobbySource.slice(Math.max(0, at - 1400), at);
-    expect(handler).toMatch(/setPlayerCount\(count\)/);
+    // v2.9.44 起人数不再写死成变量 count，而是由席位规则（真人 + 电脑）算出的 plan.total；
+    // 顺序不变：先按这一桌的人数写好席位模式、再建名册、再开局。
+    expect(handler).toMatch(/setSeatMode\(i, \{ isAi: modes\[i\]\.isAi \}\)/);
+    expect(handler).toMatch(/setPlayerCount\(plan\.total\)/);
     expect(handler).toMatch(/createRoom\(\)/);
     expect(handler).toMatch(/startGame\(\)/);
   });

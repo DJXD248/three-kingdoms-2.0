@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { factionColors } from '../data/generals';
-import { getReadyTable, getStartGate, subscribeNetRoom } from '../network/netRoom';
+import { getActiveRoom, getReadyTable, getStartGate, subscribeNetRoom } from '../network/netRoom';
 
 export default function Lobby() {
   const players = useGameStore(s => s.players);
@@ -12,6 +12,9 @@ export default function Lobby() {
   // ＝闸门管不着，按下去与今天一模一样；只有联机房主那台机器会被它按住（用户 2026-10-30 裁）。
   const gate = useSyncExternalStore(subscribeNetRoom, getStartGate, getStartGate);
   const readyTable = useSyncExternalStore(subscribeNetRoom, getReadyTable, getReadyTable);
+  // 客人那一台机器没有「开始游戏」这颗钮：开不开局只由房主在联机房间界面（OnlineLobby）里点。
+  const identity = useSyncExternalStore(subscribeNetRoom, getActiveRoom, getActiveRoom);
+  const isGuest = identity?.role === 'guest';
   const canStart = !gate.applicable || gate.open;
 
   return (
@@ -55,18 +58,24 @@ export default function Lobby() {
         ))}
       </div>
 
-      <button
-        onClick={startGame}
-        disabled={!canStart}
-        aria-disabled={!canStart}
-        className={`px-10 py-4 rounded-xl font-black text-xl tracking-wider transition-all ${
-          canStart
-            ? 'bg-gradient-to-r from-amber-600 to-red-700 text-white hover:from-amber-500 hover:to-red-600 shadow-lg shadow-amber-900/40 hover:scale-105 active:scale-95'
-            : 'bg-stone-800 text-stone-500 cursor-not-allowed'
-        }`}
-      >
-        ⚔️ 开始游戏
-      </button>
+      {isGuest ? (
+        <p className="rounded-xl border border-amber-700/30 bg-black/20 px-6 py-4 text-center text-sm text-amber-200/70">
+          等房主在联机房间里点「开始游戏」——客人这边没有开始按钮，房主一点全员一起进局。
+        </p>
+      ) : (
+        <button
+          onClick={startGame}
+          disabled={!canStart}
+          aria-disabled={!canStart}
+          className={`px-10 py-4 rounded-xl font-black text-xl tracking-wider transition-all ${
+            canStart
+              ? 'bg-gradient-to-r from-amber-600 to-red-700 text-white hover:from-amber-500 hover:to-red-600 shadow-lg shadow-amber-900/40 hover:scale-105 active:scale-95'
+              : 'bg-stone-800 text-stone-500 cursor-not-allowed'
+          }`}
+        >
+          ⚔️ 开始游戏
+        </button>
+      )}
 
       {/* 闸门那句人话：说清在等谁，而不是把钮藏起来（用户 2026-10-30 裁「按不下去」不是「看不见」）。 */}
       {gate.applicable && !gate.open && (

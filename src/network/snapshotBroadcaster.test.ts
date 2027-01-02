@@ -26,7 +26,11 @@ function state(marker: string, extra: Partial<EngineState> = {}): EngineState {
 /** 一条线上消息：算给哪一席的那一份，指名发给了谁。 */
 type Wire = { view: EngineState; to: string };
 
-function harness(initial: EngineState = state('a'), recipients: SnapshotRecipient[] = [{ peer: 'g-1', seat: null }]) {
+function harness(
+  initial: EngineState = state('a'),
+  recipients: SnapshotRecipient[] = [{ peer: 'g-1', seat: null }],
+  skip?: (s: EngineState) => boolean,
+) {
   let clock = 1_000;
   let current = initial;
   let targets = recipients;
@@ -40,6 +44,7 @@ function harness(initial: EngineState = state('a'), recipients: SnapshotRecipien
       return true;
     },
     recipients: () => targets,
+    skip,
     now: () => clock,
     schedule: (fn, ms) => {
       queue.push({ at: clock + ms, fn });
@@ -197,5 +202,35 @@ describe('切片③：按席位各出一份，一人一条', () => {
     const h = harness(twoSeats, [{ peer: 'g-1', seat: 1 }, { peer: 'g-2', seat: 2 }]);
     h.bc.flush();
     expect(h.sent.map((s) => s.to)).toEqual(['g-1', 'g-2']);
+  });
+});
+
+describe('2.9.44：回到主菜单／刚建名册那一瞬不发快照（客人不被一帧空局面拽回主菜单）', () => {
+  const skipMenuAndLobby = (s: EngineState) => s.phase === 'menu' || s.phase === 'lobby';
+
+  it('skip 认下的那两份（menu／lobby）一条都不发', () => {
+    const h = harness(state('menu'), [{ peer: 'g-1', seat: null }], skipMenuAndLobby);
+    h.bc.notifyChange();
+    expect(h.sent).toHaveLength(0);
+    h.setState(state('lobby'));
+    h.advance(MIN_BROADCAST_INTERVAL_MS);
+    h.bc.notifyChange();
+    expect(h.sent).toHaveLength(0);
+    // 连 flush（新客人进来那次补发）也守同一条：不能绕过 skip 把空局面发出去。
+    h.bc.flush();
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it('跳过之后恢复正常局面照常发；再回主菜单又停住', () => {
+    const h = harness(state('menu'), [{ peer: 'g-1', seat: null }], skipMenuAndLobby);
+    h.bc.notifyChange();
+    h.advance(MIN_BROADCAST_INTERVAL_MS);
+    h.setState(state('diceRoll'));
+    h.bc.notifyChange();
+    expect(h.phases()).toEqual(['diceRoll']);
+    h.advance(MIN_BROADCAST_INTERVAL_MS);
+    h.setState(state('menu'));
+    h.bc.notifyChange();
+    expect(h.phases()).toEqual(['diceRoll']);
   });
 });

@@ -186,3 +186,40 @@ describe('⑤a 房主出那张准备表', () => {
     expect(h.sent.at(-1)).toEqual([{ peer: 'a', name: '客人甲', on: false, counted: true }]);
   });
 });
+
+describe('2.9.44：对局结束后的「再来一局」⇒ reset 清空准备记号并重发一张全没点的表', () => {
+  it('点过准备的人全部清零，表上每个人都回到"还没点"，而且立刻重发＋抄给房主那屏', () => {
+    const h = harness([HOST, A, B]);
+    h.ready.syncNow();
+    h.ready.noteMark('a', true);
+    h.ready.noteMark('b', true);
+    expect(h.sent.at(-1)).toEqual([
+      { peer: 'a', name: '客人甲', on: true, counted: true },
+      { peer: 'b', name: '客人乙', on: true, counted: true },
+    ]);
+    h.ready.reset();
+    expect(h.sent.at(-1)).toEqual([
+      { peer: 'a', name: '客人甲', on: false, counted: true },
+      { peer: 'b', name: '客人乙', on: false, counted: true },
+    ]);
+    expect(h.copied.at(-1)).toBe(h.sent.at(-1));
+  });
+
+  it('上一局没人点过（清零后的表和上一张长得一样）也要真的重发一遍——客人屏上的「✓ 已准备」才会翻回去', () => {
+    const h = harness([HOST, A]);
+    h.ready.syncNow();
+    const before = h.sent.length;
+    h.ready.reset();
+    expect(h.sent.length).toBe(before + 1);
+    expect(h.sent.at(-1)).toEqual([{ peer: 'a', name: '客人甲', on: false, counted: true }]);
+  });
+
+  it('清零之后客人重新点准备照常算数（不是一次性的清空）', () => {
+    const h = harness([HOST, A]);
+    h.ready.syncNow();
+    h.ready.noteMark('a', true);
+    h.ready.reset();
+    h.ready.noteMark('a', true);
+    expect(h.sent.at(-1)).toEqual([{ peer: 'a', name: '客人甲', on: true, counted: true }]);
+  });
+});

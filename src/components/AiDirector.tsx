@@ -14,6 +14,7 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { resetAiControllers, runAiStep } from '../ai/aiTurnDriver';
+import { getActiveRoom } from '../network/netRoom';
 
 const AI_TICK_MS = 700;
 
@@ -31,6 +32,9 @@ export default function AiDirector() {
       const state = useGameStore.getState();
       // The test arena sandbox is human-instrumented; never auto-play there.
       if (state.isTestMode) return;
+      // 联机里的电脑玩家由房主那台机器代它走（它才是算牌的权威），客人这台机器只照抄房主发来的快照。
+      // 客人本机要是也跟着跑一遍 AI 司机，同一台电脑会在两台机器上各动一次，客人这份镜像局面就歪了。
+      if (getActiveRoom()?.role === 'guest') return;
       try {
         runAiStep(state);
       } catch (error) {

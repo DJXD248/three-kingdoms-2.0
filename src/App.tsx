@@ -18,7 +18,8 @@ import AiBattleDock from './components/AiBattleDock';
 import AiDirector from './components/AiDirector';
 import AskClockDirector from './components/AskClockDirector';
 import NetRoomBridge from './components/NetRoomBridge';
-import { getActiveRoom, getDraftList, getGuestSnapshot, getHostLink, getMyNetSeat, sendGuestDraftConfirm, sendGuestDraftPick, subscribeNetRoom } from './network/netRoom';
+import { closeOnlineLobby, getActiveRoom, getDraftList, getGuestSnapshot, getHostLink, getMyNetSeat, getOnlineLobbyOpen, sendGuestDraftConfirm, sendGuestDraftPick, subscribeNetRoom } from './network/netRoom';
+import OnlineLobby from './components/OnlineLobby';
 import { activeSeatForStage } from './store/seatAxis';
 import NetPingOverlay from './components/NetPingPanel';
 import NetSeatOverlay from './components/NetSeatPanel';
@@ -42,6 +43,8 @@ export default function App() {
   const activeRoom = useSyncExternalStore(subscribeNetRoom, getActiveRoom, getActiveRoom);
   const hostLink = useSyncExternalStore(subscribeNetRoom, getHostLink, getHostLink);
   const hostLost = activeRoom?.role === 'guest' && hostLink === 'lost';
+  // 联机房间界面（OnlineLobby）挂在 App 最外层：对局结束后「再来一局」时所有玩家都能回到同一张房间界面。
+  const onlineLobbyOpen = useSyncExternalStore(subscribeNetRoom, getOnlineLobbyOpen, getOnlineLobbyOpen);
   // 2026-12-29 异地实测：客人的开局／征召专用画面原先挂在大厅弹窗里（而弹窗住在主菜单内），
   // 房主一开局、客机一离开主菜单，弹窗连带卸载 ⇒ 客人掉回本地热座那套可自己点骰子的画面，
   // 于是多摇一次骰子，又看不到房主指名发来的候选名单。把开局两段与征召一段抬到 App 这一层，
@@ -67,6 +70,10 @@ export default function App() {
     && netPlayers.some(p => Number(p.id) === activeSeat && p.isAi === true)
     && (phase === 'generalDraft' || phase === 'drawing' || phase === 'playing');
   const viewLocked = seatLocked || aiTurnLocked;
+  // 联机时轮到电脑玩家的那一席（不只是"别人那一席"）：横幅要说明它正在自动行动，别让房主/客人空等一台不会点按钮的电脑。
+  const activeAiPlayer = viewSeat !== null && activeSeat !== null
+    ? netPlayers.find(p => Number(p.id) === activeSeat && p.isAi === true) ?? null
+    : null;
   if (IS_AI_BATTLE_WINDOW) return <AiBattleWindow />;
 
   let content: React.ReactNode;
@@ -109,8 +116,11 @@ export default function App() {
         : <GeneralDraft seatLocked={viewLocked} />;
       break;
     case 'drawing':
-      // 客人那一席的抽卡由房主执行（客机只发编号），`mirrored` 让这一屏按镜像的方式认「这一抽抽到了什么」。
-      content = <UnifiedDraw seatLocked={viewLocked} mirrored={isGuest} />;
+      // 联机时不是我这台机器那一席在抽卡 ⇒ 不跳去抽卡等待画面：留在牌桌（GameBoard）上自由检视场上卡牌，
+      // 左上角那行回合状态写明「玩家X的回合：正在抽卡」。本机正在抽的那一席（或本地热座）仍走全屏抽卡屏。
+      content = seatLocked
+        ? <GameBoard viewSeat={viewSeat} seatLocked={viewLocked} />
+        : <UnifiedDraw seatLocked={viewLocked} mirrored={isGuest} />;
       break;
     case 'playing':
       content = <GameBoard viewSeat={viewSeat} seatLocked={viewLocked} />;
@@ -135,12 +145,18 @@ export default function App() {
         <div className="fixed top-0 inset-x-0 z-[60] px-4 py-2 text-center text-sm font-bold bg-cyan-950/95 text-cyan-100 border-b border-cyan-600/60">
           🤖 AI 正在自己出牌 —— 这一席的手牌不公开，也不能替它操作，请等它走完。
         </div>
-      ) : seatLocked ? (
+      ) : activeAiPlayer ? (
+        <div className="fixed top-0 inset-x-0 z-[60] px-4 py-2 text-center text-sm font-bold bg-cyan-950/95 text-cyan-100 border-b border-cyan-600/60">
+          🤖 轮到电脑玩家「{activeAiPlayer.name}」—— 它正在自动行动（由房主那台机器代它走），请稍候，这一席不能替它操作。
+        </div>
+      ) : seatLocked && phase !== 'drawing' ? (
         <div className="fixed top-0 inset-x-0 z-[60] px-4 py-2 text-center text-sm font-bold bg-amber-900/95 text-amber-100 border-b border-amber-600/60">
           现在轮到别人那一席 —— 请等他在自己电脑上点；你这边只能看，不能替他出牌。
         </div>
       ) : null}
       {content}
+      {/* 联机房间界面：主菜单里的「联网对战」、对局结束后的「再来一局」都亮这一张（关窗＝离开房间）。 */}
+      {onlineLobbyOpen && <OnlineLobby onClose={() => closeOnlineLobby()} />}
       <AiDirector />
       {/* 乙 线末片第二刀 · 刀 1 拍 3 ㈁：问窗那把表全程序只此一枚，挂在这里（与 AI 司机同级、
           与牌桌同屏）。它渲染 null，只负责"到点替那一席按那颗本来就合法的钮"与那一行的秒数。 */}

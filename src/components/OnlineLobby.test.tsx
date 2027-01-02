@@ -434,24 +434,25 @@ describe('主菜单的联网大厅：连得上、看得懂、不夸大', () => {
     expect(socket.sent.join('')).not.toContain('p1-h1');
   });
 
-  it('J2：关掉这个小窗不退房——连线还在；点「离开房间」才道别', async () => {
-    const { unmount } = render(<OnlineLobby onClose={() => {}} />);
+  it('J2×2.9.44：关掉这个联机房间窗就是离开房间——点右上角 ✕ 会道别并断线；点「离开房间」同理', async () => {
+    render(<OnlineLobby onClose={() => {}} />);
     const socket = await dialRoom('EEEEEE');
     await receive(socket, { t: 'welcome', from: 'host-9', to: myId(socket), name: '房主乙', v: ourVersionStamp(localRosterContent()) });
     await receive(socket, { t: 'roster', from: 'host-9', peers: [{ id: 'host-9', name: '房主乙', role: 'host' }] });
 
-    unmount();
-    expect(getActiveRoom()).not.toBeNull();
-    expect(socket.lastSent?.t).not.toBe('bye');
-    expect(socket.readyState).toBe(1);
-
-    render(<OnlineLobby onClose={() => {}} />);
-    await settle();
-    expect(text()).toContain('在场名单（共 1 人）');
-    expect(text()).toContain('房主乙');
-
-    await clickButton(/^离开房间/);
+    await act(async () => {
+      screen.getByRole('button', { name: '✕' }).click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(socket.lastSent?.t).toBe('bye');
+    expect(getActiveRoom()).toBeNull();
+    expect(socket.readyState).toBe(3);
+
+    // 再连一间房，这次走下面那颗「离开房间」——与关窗是同一种离开。
+    const socket2 = await dialRoom('FFFFFF');
+    expect(getActiveRoom()).not.toBeNull();
+    await clickButton(/^离开房间/);
+    expect(socket2.lastSent?.t).toBe('bye');
     expect(getActiveRoom()).toBeNull();
   });
 

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useGameStore } from '../store/gameStore';
+import { dissolveRoom, getActiveRoom, getHostLeft, requestRematch, subscribeNetRoom } from '../network/netRoom';
 import { factionColors } from '../data/generals';
 import { clearLocalGameSnapshot } from '../store/localGameSnapshot';
 import { getLiveReplayDocument, getLiveReplayEntryCount, serializeLiveReplay } from '../replay/liveReplayRecorder';
@@ -24,6 +25,14 @@ export default function GameOverScreen() {
   const resetGame = useGameStore((s) => s.resetGame);
   const roomName = useGameStore((s) => s.roomName);
   const settings = useGameStore((s) => s.settings);
+  // 联机对局结束时：房主能「再来一局」（全员回联机房间界面、重新确认准备）或「解散房间」；
+  // 客人没有「解散房间」的权限，只能请求再来一局或自己离开房间。
+  const room = useSyncExternalStore(subscribeNetRoom, getActiveRoom, getActiveRoom);
+  const hostLeft = useSyncExternalStore(subscribeNetRoom, getHostLeft, getHostLeft);
+  const online = room !== null;
+  const isHost = room?.role === 'host';
+  const roomGone = online && !isHost && hostLeft;
+  const [rematchAsked, setRematchAsked] = useState(false);
 
   const winner = players.find((player) => player.id === winnerId) ?? null;
   const defeatColor = defeatEvent?.faction ? factionColors[defeatEvent.faction] : '#ef4444';
@@ -169,12 +178,67 @@ export default function GameOverScreen() {
             {saveStatus && <p className="mt-1 text-xs text-amber-300">{saveStatus}</p>}
           </div>
 
-        <button
-          onClick={resetGame}
-          className="mt-10 rounded-xl bg-gradient-to-r from-amber-600 to-red-700 px-12 py-4 text-xl font-black text-white transition-all hover:scale-105 hover:from-amber-500 hover:to-red-600"
-        >
-          返回主菜单
-        </button>
+        {online ? (
+          roomGone ? (
+            <div className="mt-10 flex flex-col items-center gap-3">
+              <p className="text-sm font-bold text-red-300/90">房主已经解散了房间，这一局到此为止。</p>
+              <button
+                onClick={() => { dissolveRoom(); resetGame(); }}
+                className="rounded-xl bg-gradient-to-r from-amber-600 to-red-700 px-12 py-4 text-xl font-black text-white transition-all hover:scale-105 hover:from-amber-500 hover:to-red-600"
+              >
+                返回主菜单
+              </button>
+            </div>
+          ) : (
+            <div className="mt-10 flex flex-col items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                <button
+                  onClick={() => {
+                    if (isHost) {
+                      // 房主发起：接线那头会把本机清回局外、广播 rematch、清空准备表并亮出联机房间界面。
+                      requestRematch();
+                    } else {
+                      // 客人只向房主发请求；真开不开由房主那台机器决定。
+                      setRematchAsked(requestRematch());
+                    }
+                  }}
+                  disabled={!isHost && rematchAsked}
+                  className="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 px-10 py-4 text-xl font-black text-white transition-all hover:scale-105 hover:from-emerald-500 hover:to-teal-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  🔄 再来一局
+                </button>
+                {isHost ? (
+                  <button
+                    onClick={() => { resetGame(); dissolveRoom(); }}
+                    className="rounded-xl bg-gradient-to-r from-amber-600 to-red-700 px-10 py-4 text-xl font-black text-white transition-all hover:scale-105 hover:from-amber-500 hover:to-red-600"
+                  >
+                    解散房间
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => { dissolveRoom(); resetGame(); }}
+                    className="rounded-xl border border-red-700/50 bg-red-950/50 px-10 py-4 text-xl font-black text-red-100 transition-all hover:border-red-500/70"
+                  >
+                    离开房间
+                  </button>
+                )}
+              </div>
+              {!isHost && rematchAsked && (
+                <p className="text-xs text-amber-200/70">已经请房主再来一局，等房主点「再来一局」就会全员回联机房间重新准备…</p>
+              )}
+              <p className="text-[11px] text-amber-200/45">
+                「再来一局」＝所有玩家回到联机房间界面，准备状态清零、每人要重新点一次「我准备好了」。
+              </p>
+            </div>
+          )
+        ) : (
+          <button
+            onClick={resetGame}
+            className="mt-10 rounded-xl bg-gradient-to-r from-amber-600 to-red-700 px-12 py-4 text-xl font-black text-white transition-all hover:scale-105 hover:from-amber-500 hover:to-red-600"
+          >
+            返回主菜单
+          </button>
+        )}
       </div>
     </div>
   );

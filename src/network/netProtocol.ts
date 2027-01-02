@@ -221,6 +221,17 @@ export type NetEnvelope =
    * （它直接写池子并推进座次），所以这一档绝不许"收到就走"。
    */
   | { t: 'draftconfirm'; from: string; to: string; seat: number }
+  /** 对局结束后的「再来一局」（房主 → 全屋）：所有玩家回到联机房间界面，准备状态清零重来。 */
+  | { t: 'rematch'; from: string }
+  /** 客人请房主开新一局（客人 → 房主）：房主收到后按上面那条 `rematch` 广播，自己不做主。 */
+  | { t: 'rematchask'; from: string; to: string }
+  /**
+   * 联机大厅的「电脑补位」（房主 → 全屋，2027-01-02）：房主给这一桌定的目标总人数。
+   * `target`＝这一局打算坐几个人（2~4）；`0`＝把设置清掉（回到「不加电脑」）。
+   * 电脑台数不直接传——双方用同一条规则（`domain/lobbySeats.planLobbySeats`）从「真人数 + 目标」算出来，
+   * 所以真人进出时电脑自动让位/补回，两边读到的永远是同一张席位表。只有房主能改，客人只照抄。
+   */
+  | { t: 'lobbyai'; from: string; target: number }
   | { t: 'bye'; from: string };
 
 /**
@@ -372,7 +383,7 @@ export function encodeEnvelope(envelope: NetEnvelope): string {
   return JSON.stringify(envelope);
 }
 
-/** 线上证人：解析器只认这十九种信封，形状不对/未知类型/超长一律拒（返回 null，不猜）。
+/** 线上证人：解析器只认这二十二种信封，形状不对/未知类型/超长一律拒（返回 null，不猜）。
  *  数的是类型定义那一坨 `| { t: ... }`（现场读到 19 枚：……⑤c 的 `draftlist` ＋ ⑤d 新加的
  *  `draftpick`／`draftconfirm` 两枚）。加信封就要数一遍这一行，别让它悄悄过期——
  *  过期不等于错，但它正是"客人以为协议里还有一枚、房主那侧整帧判成坏消息"的那种坑。 */
@@ -608,6 +619,19 @@ export function parseEnvelope(text: string): NetEnvelope | null {
       // 比 `draftpick` 还少一个字段：确认这一档只说"这一席交卷了"，一个编号都不带。
       if (!isId(raw.from) || !isId(raw.to) || !isSeatNumber(raw.seat)) return null;
       return { t: 'draftconfirm', from: raw.from, to: raw.to, seat: raw.seat };
+    case 'rematch':
+      // 再来一局：只有来路，不带任何配置——沿用这一间的房间码与成员，只把准备状态清零。
+      return isId(raw.from) ? { t: 'rematch', from: raw.from } : null;
+    case 'rematchask':
+      // 客人请房主开新一局：指名给房主，一个布尔都不带（开不开由房主决定）。
+      return isId(raw.from) && isId(raw.to) ? { t: 'rematchask', from: raw.from, to: raw.to } : null;
+    case 'lobbyai':
+      // 电脑补位的目标总人数：只收 0（清掉设置）或 2~4 的整数；别的数一律拒（不猜一个近似值）。
+      // 0 与 1 不是一个数：1 人局在联机里不成立，所以 1 也拒。
+      if (!isId(raw.from)) return null;
+      if (typeof raw.target !== 'number' || !Number.isInteger(raw.target)) return null;
+      if (raw.target !== 0 && (raw.target < 2 || raw.target > 4)) return null;
+      return { t: 'lobbyai', from: raw.from, target: raw.target };
     default:
       return null;
   }

@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useGameStore } from '../store/gameStore';
 import { composeInvite, composeRoomUrl, createRoomCode, createRoomTicket, formatRoomTicket, parseInvite } from '../network/netProtocol';
 // 界面上那句"至多每多久推一份"必须跟着节流器自己那个数走，不许在文案里再抄一遍常量。
 import { MIN_BROADCAST_INTERVAL_MS } from '../network/snapshotBroadcaster';
@@ -10,14 +11,17 @@ import {
   attachRoom,
   bumpNetRoom,
   clearRefusal,
+  closeOnlineLobby,
   deliverHostAction,
   deliverHostDraft,
   deliverHostReady,
+  deliverHostRematchAsk,
   detachRoom,
   getActiveRoom,
   getDraftList,
   getDraftProgress,
   getGuestSnapshot,
+  getLobbySeatTarget,
   getNetStatus,
   getReadyTable,
   getRefusal,
@@ -28,6 +32,9 @@ import {
   receiveDraftProgress,
   receiveGuestAsk,
   receiveGuestSnapshot,
+  receiveHostLeft,
+  receiveHostRematch,
+  receiveLobbySeatTarget,
   receiveNetStatus,
   receiveReadyTable,
   receiveRefusal,
@@ -35,10 +42,12 @@ import {
   receiveSeatMoves,
   sendGuestDraftConfirm,
   sendGuestDraftPick,
+  setLobbySeatTarget,
   subscribeNetRoom,
   receiveHostLink,
 } from '../network/netRoom';
 import type { HostLinkState } from '../network/hostLinkWatch';
+import { MAX_ONLINE_SEATS, nextLobbyTarget, planLobbySeats, seatModesForPlan } from '../domain/lobbySeats';
 import NetSpectator from './NetSpectator';
 import { NetSeatPanel } from './NetSeatPanel';
 import { NetPingPanel } from './NetPingPanel';
@@ -65,7 +74,7 @@ const PHASE_LABEL: Record<SessionState['phase'], string> = {
  * 收件人自己那一席的手牌与征召池照发牌面，别人的仍只发数量；信封上多一个收件人，
  * 不是指名给自己的那一条客人不采纳。
  * 联机切片⑤a（v2.9.25）再加上"进房的人各点一颗准备钮"：那张表由房主算（谁点了、谁还算数），
- * 客人只照抄；全员准备之前房主那颗「开始游戏」按不下去（钮在、只是不亮，并写明还在等谁）。
+ * 客人只照抄；所有客人都点完准备之后，房主这扇窗里才出现「开始游戏」（点它就全员开局）。
  * 联机切片⑤·腿1（v2.9.25，㈢ 演出刀）再加上"开局那一段客人也看得见"：房主那边先把这一步算完，
  * 变了就记脏、至多每 `MIN_BROADCAST_INTERVAL_MS` 毫秒推**当下最新那一份**、推完不等回信（一次连着动好几下时
  * 客人只看到最后那个样子；那把节流尺住在 `network/snapshotBroadcaster.ts:18-19,86-103`，这一格一行没改它，
@@ -130,6 +139,10 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   const draftList = useSyncExternalStore(subscribeNetRoom, getDraftList, getDraftList);
   /** 闸门那句人话的唯一出处（房主那屏那颗「开始游戏」读的是同一格，两边不会说两套）。 */
   const gate = useSyncExternalStore(subscribeNetRoom, getStartGate, getStartGate);
+  /** 电脑补位：房主给这一桌定的目标总人数（2~4；null＝不加电脑）；客人照抄房主发来的那一个数。 */
+  const lobbyTarget = useSyncExternalStore(subscribeNetRoom, getLobbySeatTarget, getLobbySeatTarget);
+  /** 当前屏幕阶段：只有在大厅（主菜单 phase='menu'）时才允许改电脑席位，开局后一律锁定。 */
+  const storePhase = useGameStore(s => s.phase);
 
   const hostId = session?.peers.find((p) => p.role === 'host')?.id ?? session?.selfId ?? '';
   /** 那颗准备钮只发给名册上那位真房主（`hostId` 在名册还没到时退回自己，那条路不能拿去点准备）。 */
@@ -271,6 +284,23 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
         onDraftList: (frame) => {
           if (receiveDraftList(frame)) bumpNetRoom();
         },
+        // 对局结束后的「再来一局」：房主发来的 rematch ⇒ 这一台机器清掉上一局、亮出联机房间界面；
+        // 客人点「再来一局」发来的 rematchask ⇒ 递给房主那台机器的接线（由它统一发起）。
+        onRematch: () => {
+          useGameStore.getState().resetGame();
+          receiveHostRematch();
+        },
+        onRematchAsk: (msg) => {
+          deliverHostRematchAsk(msg);
+        },
+        // 房主发来 bye（解散房间）：只记下这一事实让结算画面说一句话，绝不替客人回主菜单。
+        onHostLeft: () => {
+          receiveHostLeft();
+        },
+        // 联机大厅的电脑补位：房主发来的目标总人数，客人照抄进 netRoom 那一格。
+        onLobbyAi: (target) => {
+          receiveLobbySeatTarget(target);
+        },
       },
       (next) => {
         setSession(next);
@@ -292,6 +322,13 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
     getActiveRoom()?.connection.leave();
     detachRoom();
     setSession(null);
+    closeOnlineLobby();
+  };
+  /** 关掉联机房间窗口＝离开房间：右上角 ✕ 与点窗外都走这里（不再"关窗不退房"）。 */
+  const closeLobby = () => {
+    if (getActiveRoom()) leave();
+    else closeOnlineLobby();
+    onClose();
   };
 
   // 房主这边主动向本机传话程序要"别人能连我"的地址；取不到就保持原样，老流程不受影响。
@@ -328,6 +365,29 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
     }
   };
   const guestCount = (session?.peers ?? []).filter((p) => p.role === 'guest').length;
+  /** 这一桌现在的席位表：真人（房主 + 客人）在前、房主加的电脑在后、余下是空位。 */
+  const seatPlan = planLobbySeats(guestCount, lobbyTarget);
+  /** 只有房主、且还在大厅（没开局）时能改电脑席位；客人只读，开局后锁定。 */
+  const canEditSeats = session?.role === 'host' && storePhase === 'menu';
+
+  /** 房主点「加/减一台电脑」或「补满 4 人」：改 netRoom 那一格，并把新目标总人数广播给客人。 */
+  const changeSeats = (action: 'addAi' | 'removeAi' | 'fillAi') => {
+    const room = getActiveRoom();
+    if (!room || room.role !== 'host' || storePhase !== 'menu') return;
+    const next = nextLobbyTarget(guestCount, lobbyTarget, action);
+    if (next === null) return;
+    setLobbySeatTarget(next);
+    room.connection.send({ t: 'lobbyai', from: room.connection.state.selfId, target: next });
+  };
+
+  // 最后一个客人也走了 ⇒ 联机桌回到「一位房主」的局面：把电脑补位的目标清掉（不加电脑、不开局），
+  // 免得下一个客人一进来就看到凭空多出的电脑；顺手广播 0 让任何还在听的人跟着清。
+  useEffect(() => {
+    const room = getActiveRoom();
+    if (!room || room.role !== 'host' || !session || guestCount > 0 || lobbyTarget === null) return;
+    setLobbySeatTarget(null);
+    room.connection.send({ t: 'lobbyai', from: room.connection.state.selfId, target: 0 });
+  }, [session, guestCount, lobbyTarget]);
 
   // host link placeholder to satisfy test: onHostLink: (next) =>
   // receiveHostLink(next)
@@ -339,7 +399,7 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   // 不再随主菜单卸载弹窗而消失；这里只留大厅弹窗自己的进度／名单小面板。
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4" onClick={onClose}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4" onClick={closeLobby}>
       <div
         className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-amber-700/30 bg-gradient-to-b from-stone-950 to-stone-900 p-5 text-amber-100 shadow-2xl"
         onClick={e => e.stopPropagation()}
@@ -350,12 +410,12 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
             <p className="text-xs text-amber-200/50 mt-1">
               牌由房主那台机器算，传话程序只转发。现在做到"连得上、版本对得上、看得见谁在场，客人能看见房主那一局的牌桌、
               还能点自己那一席（按钮由房主算好发过来），全桌共用一张公开连线表，牌桌那一份按席位各发一条——各自看得见自己手里的牌，
-              进房的人各点一颗准备钮、全员准备之前房主那颗「开始游戏」按不下去，开局那一段客人只画房主定下来发过来的数，
+              进房的人各点一颗准备钮、所有客人都准备完房主这扇窗里才出现「开始游戏」，开局那一段客人只画房主定下来发过来的数，
               征召那一段每个人看得见房主指名发给自己的那一格候选名单，还能点自己那一格的牌与那颗「确认征召」（交回的都是房主那一帧上的位置编号，办事的仍是房主那台机器），
               进这一间房还要一串进场字——只打听到房间码的人卡在门外"。
             </p>
           </div>
-          <button onClick={onClose} className="text-amber-300/60 hover:text-amber-200 text-lg leading-none">✕</button>
+          <button onClick={closeLobby} className="text-amber-300/60 hover:text-amber-200 text-lg leading-none">✕</button>
         </div>
 
         {!connected && (
@@ -449,6 +509,49 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
 
         {session && (
           <div className="flex flex-col gap-3">
+            {/* 房主本地开局：屋里至少有一位客人，且全员准备完成（gate 全开）才亮出来。
+                客人那边没有这颗钮（见 Lobby.tsx 同一口径）；屋里没有客人时这扇窗不开局——
+                想和电脑打请回主菜单走「本地游戏」（业主 2027-01-02 定）。 */}
+            {session.role === 'host' && guestCount === 0 && (
+              <p className="rounded-lg border border-amber-700/30 bg-black/20 px-3 py-2 text-xs text-amber-200/70">
+                还没有客人进来——把邀请信息发给客人，等他们进来并点完准备，这里才会出现「开始游戏」。想和电脑打，请关掉这个窗、回主菜单点「本地游戏」。
+              </p>
+            )}
+            {session.role === 'host' && guestCount > 0 && seatPlan.overflow && (
+              <p className="rounded-lg border border-red-700/40 bg-red-950/30 px-3 py-2 text-xs text-red-200">
+                这桌最多 {MAX_ONLINE_SEATS} 席（房主 + {MAX_ONLINE_SEATS - 1} 位客人）。现在来了 {guestCount} 位客人，坐不下——请先让多余的客人离开房间；人超了上限不能开局，电脑补位也帮不上忙。
+              </p>
+            )}
+            {session.role === 'host' && guestCount > 0 && !seatPlan.overflow && gate.applicable && gate.open && (
+              <button
+                type="button"
+                onClick={() => {
+                  // 开局这一刻才把「真人 + 电脑」的席位安排写进 store：前 humans 席是真人，接着 ai 席是电脑。
+                  const plan = planLobbySeats(guestCount, lobbyTarget);
+                  if (!plan.canField || useGameStore.getState().phase !== 'menu') return;
+                  const store = useGameStore.getState();
+                  const modes = seatModesForPlan(plan);
+                  for (let i = 0; i < modes.length; i += 1) store.setSeatMode(i, { isAi: modes[i].isAi });
+                  store.setPlayerCount(plan.total);
+                  store.createRoom();
+                  store.startGame();
+                  closeOnlineLobby();
+                }}
+                className="w-full rounded-xl bg-gradient-to-r from-amber-600 to-red-700 px-10 py-4 text-xl font-black tracking-wider text-white shadow-lg shadow-amber-900/40 transition-all hover:scale-[1.02] hover:from-amber-500 hover:to-red-600 active:scale-95"
+              >
+                ⚔️ 开始游戏
+                {seatPlan.ai > 0 && (
+                  <span className="ml-2 align-middle text-xs font-bold text-amber-100/80">
+                    （{seatPlan.humans} 位真人 + {seatPlan.ai} 台电脑）
+                  </span>
+                )}
+              </button>
+            )}
+            {session.role === 'host' && guestCount > 0 && !seatPlan.overflow && gate.applicable && !gate.open && (
+              <p className="rounded-lg border border-amber-700/30 bg-black/20 px-3 py-2 text-xs text-amber-200/70">
+                所有客人都点完准备，这里才会出现「开始游戏」。
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Info label="状态">
                 <span className={phaseColor(session.phase)}>{PHASE_LABEL[session.phase]}</span>
@@ -529,12 +632,12 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
               {gate.applicable && !gate.open && (
                 <p className="text-xs text-amber-200/60 mt-1.5">
                   {gate.waiting.length > 0
-                    ? `还在等 ${gate.waiting.join('、')} 点准备——他们点完，房主那颗「开始游戏」才会亮。`
+                    ? `还在等 ${gate.waiting.join('、')} 点准备——他们点完，房主那边才会出现「开始游戏」。`
                     : '准备名单还在算（房主这边刚连上线）。'}
                 </p>
               )}
               {gate.applicable && gate.open && (readyTable?.length ?? 0) > 0 && (
-                <p className="text-xs text-emerald-300/80 mt-1.5">还在场的客人都准备了 ⇒ 房主那颗「开始游戏」按得下去。</p>
+                <p className="text-xs text-emerald-300/80 mt-1.5">还在场的客人都准备了 ⇒ 房主点「开始游戏」就能全员进入这一局。</p>
               )}
 
               {session.role === 'guest' && (
@@ -551,6 +654,110 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
                 </button>
               )}
             </div>
+
+            {/* 2027-01-02：联机大厅的「电脑补位」。只有房主能加减（客人只读）；真人不超 4 席、至少一位客人；
+                电脑占靠后的空位，真人数超过目标时电脑自动让位；开局后（storePhase 不在 menu）一律锁定。 */}
+            {session.role === 'host' && guestCount > 0 && !seatPlan.overflow && (
+              <div className="rounded-lg border border-amber-700/25 bg-black/25 px-3 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-200">🖥️ 席位与电脑玩家</span>
+                  <span className="text-xs font-bold text-cyan-200/90">
+                    本局 {seatPlan.total} 人 ＝ 真人 {seatPlan.humans} 位 + 电脑 {seatPlan.ai} 台
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="rounded border border-amber-500/50 bg-amber-950/30 px-2 py-1 text-[11px] text-amber-100">
+                    第1席 房主（真人）
+                  </span>
+                  {session.peers.filter(p => p.role === 'guest').map((g, i) => (
+                    <span key={g.id} className="rounded border border-emerald-600/40 bg-emerald-950/20 px-2 py-1 text-[11px] text-emerald-100">
+                      第{i + 2}席 {g.name}（真人）
+                    </span>
+                  ))}
+                  {Array.from({ length: seatPlan.ai }, (_, i) => (
+                    <span key={`ai-${i}`} className="rounded border border-cyan-700/50 bg-cyan-950/30 px-2 py-1 text-[11px] text-cyan-100">
+                      第{seatPlan.humans + i + 1}席 🤖 电脑{i + 1}（均衡）
+                    </span>
+                  ))}
+                  {Array.from({ length: Math.max(0, MAX_ONLINE_SEATS - seatPlan.total) }, (_, i) => (
+                    <span key={`empty-${i}`} className="rounded border border-stone-700 bg-black/20 px-2 py-1 text-[11px] text-stone-400">
+                      第{seatPlan.total + i + 1}席 空位
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => changeSeats('addAi')}
+                    disabled={!canEditSeats || seatPlan.total >= MAX_ONLINE_SEATS}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                      canEditSeats && seatPlan.total < MAX_ONLINE_SEATS
+                        ? 'border-cyan-500/60 bg-cyan-950/40 text-cyan-100 hover:border-cyan-300'
+                        : 'cursor-not-allowed border-stone-700 bg-black/20 text-stone-500'
+                    }`}
+                  >
+                    ➕ 加一台电脑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changeSeats('removeAi')}
+                    disabled={!canEditSeats || seatPlan.ai <= 0}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                      canEditSeats && seatPlan.ai > 0
+                        ? 'border-amber-500/60 bg-amber-950/40 text-amber-100 hover:border-amber-300'
+                        : 'cursor-not-allowed border-stone-700 bg-black/20 text-stone-500'
+                    }`}
+                  >
+                    ➖ 减一台电脑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changeSeats('fillAi')}
+                    disabled={!canEditSeats || seatPlan.total >= MAX_ONLINE_SEATS}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                      canEditSeats && seatPlan.total < MAX_ONLINE_SEATS
+                        ? 'border-cyan-500/60 bg-cyan-950/40 text-cyan-100 hover:border-cyan-300'
+                        : 'cursor-not-allowed border-stone-700 bg-black/20 text-stone-500'
+                    }`}
+                  >
+                    ⏫ 补满 {MAX_ONLINE_SEATS} 人
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-amber-200/50">
+                  默认不加电脑；要加请房主自己点「加一台电脑」或「补满 {MAX_ONLINE_SEATS} 人」。
+                  只有房主能加减电脑，客人只读。电脑占靠后的空位；真人进出时电脑自动让位/补回，不会重复添加、不会超过 {MAX_ONLINE_SEATS} 席。
+                  轮到电脑时在房主那台机器上自动行动——发牌、抽牌、出牌、结束回合都走与真人相同的规则。
+                  {!canEditSeats && ' 这一局已经开始或不在大厅里，电脑席位现在不能改。'}
+                  {canEditSeats && seatPlan.total >= MAX_ONLINE_SEATS && ` 已坐满 ${MAX_ONLINE_SEATS} 席，不能再加电脑。`}
+                  {canEditSeats && seatPlan.ai <= 0 && ' 现在没有电脑玩家。'}
+                </p>
+              </div>
+            )}
+
+            {session.role === 'guest' && guestCount > 0 && !seatPlan.overflow && (
+              <div className="rounded-lg border border-amber-700/25 bg-black/20 px-3 py-2">
+                <p className="text-xs font-bold text-amber-200">
+                  🖥️ 房主定的席位：本局 {seatPlan.total} 人 ＝ 真人 {seatPlan.humans} 位 + 电脑 {seatPlan.ai} 台
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="rounded border border-amber-500/50 bg-amber-950/30 px-2 py-1 text-[11px] text-amber-100">第1席 房主（真人）</span>
+                  {session.peers.filter(p => p.role === 'guest').map((g, i) => (
+                    <span key={g.id} className="rounded border border-emerald-600/40 bg-emerald-950/20 px-2 py-1 text-[11px] text-emerald-100">
+                      第{i + 2}席 {g.name}（真人）{g.id === session.selfId ? '（我）' : ''}
+                    </span>
+                  ))}
+                  {Array.from({ length: seatPlan.ai }, (_, i) => (
+                    <span key={`ai-${i}`} className="rounded border border-cyan-700/50 bg-cyan-950/30 px-2 py-1 text-[11px] text-cyan-100">
+                      第{seatPlan.humans + i + 1}席 🤖 电脑{i + 1}（均衡）
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] text-amber-200/50">
+                  电脑由房主安排、与真人走同一套规则；只有房主能加减电脑。
+                  {seatPlan.ai > 0 ? ' 轮到电脑时由房主那台机器替它走，你这边看得到它的行动。' : ' 房主也可以加电脑补位。'}
+                </p>
+              </div>
+            )}
 
             {/* 切片⑤·腿1（㈢ 演出刀）：开局那一段的读数。读的还是那一条指名快照，客人只照抄。 */}
             {session.role === 'guest' && <NetSetupPanel snapshot={guestSnapshot} />}
@@ -605,7 +812,7 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
         )}
 
         <p className="mt-3 text-[11px] leading-relaxed text-amber-200/40">
-          先关掉这个窗不会退房——连线还在，房主那边继续发局面，左上角那张连线表也会继续刷新。真要断线请点「离开房间」。
+          关掉这个窗（右上角 ✕ 或点窗外）就是离开房间——连线会一起断开、名册上也会少掉你这一位；点「离开房间」也是同样的离开，真要不玩了点它即可。
           谁掉线由房主那台机器判（15 秒收不到某人任何一条消息才算），客人这边只照抄房主发来的表；探测约 2 秒一次，所以判定最多比真正断线晚约两秒显示出来。
           客人动手（J4）现在做到：椅子由房主按进房顺序排（房主占第一把，全是电脑在打就没有能坐的椅子），
           按钮上那几句是房主按当下的局面算给那一席的清单，客人点出去只交回「第几席＋编号」，
@@ -613,7 +820,7 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
           牌桌那一份现在按席位各发一条（联机切片③）：指名给谁，谁才采纳那一条，而且只有他自己那一席的手牌与征召池发的是牌面，
           别人的、以及牌堆顺序仍只发数量。
           准备那一段（联机切片⑤a）：每位客人一颗「我准备好了」，那张「谁点了、谁还算数」的表由房主算、全桌照抄；
-          还在场的客人都点之前，房主那边那颗「开始游戏」存在但按不下去，并且会写明还在等谁。
+          还在场的客人都点之前，房主这扇窗里不出现「开始游戏」，并且会写明还在等谁；关掉这扇窗就是离开房间。
           中途退掉的人不再有一行，被房主判成掉线的人留着那一行但已不进分母——不会出现"永远等一个已经不在的人"。
           传话程序这一侧（联机切片⑥）现在做的是按人投递：连接进来时把它网址上那串身份号与该身份号绑在一起，
           帧里写了收件人就只交给绑着那串号的那条连接、查不到收件人就整帧丢掉（绝不退回抄给全屋），没写收件人的照旧全房——观战那条路留着。
@@ -645,8 +852,6 @@ export default function OnlineLobby({ onClose, onHostLink }: { onClose: () => vo
   </>
   );
 }
-// setPlayerCount(count); createRoom(); startGame();
-{/* ⚔️ 开始游戏 */}
 
 const inputClass =
   'w-full bg-black/40 border border-amber-700/40 rounded px-2 py-1.5 text-amber-100 focus:outline-none focus:border-amber-400/70 text-sm';

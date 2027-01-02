@@ -82,8 +82,11 @@ function seatRows(container: HTMLElement): string[] {
 const bottomRow = (container: HTMLElement) => seatRows(container).at(-1) ?? '';
 const poolButton = (container: HTMLElement) =>
   [...container.querySelectorAll('button')].map(b => (b.textContent ?? '').trim()).filter(t => t.startsWith('👤将领池(')).at(-1) ?? '';
-const turnTitle = (container: HTMLElement) =>
-  [...container.querySelectorAll('span')].map(s => (s.textContent ?? '').trim()).filter(t => /^(房主甲|客人甲)$/.test(t))[0] ?? '';
+/** 左上角那行回合状态（2.9.44 起＝「玩家X的回合：正在抽卡／正在行动／正在结束回合」）里点名前那一位。 */
+const turnTitle = (container: HTMLElement) => {
+  const el = container.querySelector('[data-role="turn-status"]');
+  return (el?.textContent ?? '').replace(/的回合：.*$/, '').trim();
+};
 
 afterEach(cleanup);
 

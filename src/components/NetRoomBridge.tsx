@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { probeSeatActions } from '../store/engineExecutionBridge';
 import { applyCanonicalAction } from '../store/applyCanonicalAction';
-import { getActiveRoom, getNetStatus, getSeatMap, receiveSeatMap, receiveReadyTable, receiveDraftProgress, setGuestSnapshotSink, setHostActionSink, setHostDraftSink, setHostReadySink, subscribeNetRoom, type ActiveRoom } from '../network/netRoom';
+import { closeOnlineLobby, getActiveRoom, getLobbySeatTarget, getNetStatus, getSeatMap, openOnlineLobby, receiveSeatMap, receiveReadyTable, receiveDraftProgress, setGuestSnapshotSink, setHostActionSink, setHostDraftSink, setHostReadySink, setHostRematchAskSink, setHostRematchSink, subscribeNetRoom, type ActiveRoom } from '../network/netRoom';
 import type { NetSeatRow } from '../network/netProtocol';
 import type { General } from '../data/generals';
 import { startSnapshotBroadcaster, type SnapshotBroadcaster } from '../network/snapshotBroadcaster';
@@ -53,6 +53,14 @@ export default function NetRoomBridge() {
     let bound: ActiveRoom | null = null;
     let rosterKey = '';
 
+    // 联机大厅的电脑补位：房主定过的目标总人数，在接线启动/名册变化时补发给客人
+    // （房主自己那格已经在 netRoom 里，不用再收）。没定过（null）就不发。
+    const resendLobbyAi = (room: ActiveRoom) => {
+      const target = getLobbySeatTarget();
+      if (target === null) return;
+      room.connection.send({ t: 'lobbyai', from: room.connection.state.selfId, target });
+    };
+
     const stop = () => {
       bc?.stop();
       bc = null;
@@ -65,6 +73,8 @@ export default function NetRoomBridge() {
       setHostActionSink(null);
       setHostReadySink(null);
       setHostDraftSink(null);
+      setHostRematchSink(null);
+      setHostRematchAskSink(null);
     };
 
     const start = (room: ActiveRoom) => {
@@ -130,6 +140,9 @@ export default function NetRoomBridge() {
           to,
           state: { ...view, ask: askFrameOf(useGameStore.getState(), to, getSeatMap()) } as unknown as Record<string, unknown>,
         }),
+        // 2027-01-01：房主回到主菜单（解散房间／放弃对局）或刚建名册还没开局的那一瞬，
+        // 绝不把这种空局面发给客人——否则客人会被一帧快照顺手拽回主菜单。
+        skip: (state) => state.phase === 'menu' || state.phase === 'lobby',
       });
       auth = startHostAuthority({
         selfId: () => room.connection.state.selfId,
@@ -147,11 +160,32 @@ export default function NetRoomBridge() {
       // 见 `netHostDraftList.handleIncoming`）。挂在 `draftList` 上而不是 `auth` 上，是因为那本按人头的账
       // 就住在发布者这里——"我发给过他什么"只有这一个地方说得出，换房整套重建时它跟着一起清。
       setHostDraftSink((msg) => draftList?.handleIncoming(msg));
+      // 对局结束后的「再来一局」：房主自己点、或收到客人的请求，都走这同一段——
+      // 先把房主这台机器清回干净的局外状态（快照那条路会按 skip 跳过 menu，客人不会被一起清屏），
+      // 再广播 rematch 让客人清屏并亮出联机房间界面，最后清空准备记号（每位客人必须重新点准备）。
+      const doHostRematch = () => {
+        const room = getActiveRoom();
+        if (!room || room.role !== 'host') return;
+        useGameStore.getState().resetGame();
+        room.connection.send({ t: 'rematch', from: room.connection.state.selfId });
+        ready?.reset();
+        openOnlineLobby();
+      };
+      setHostRematchSink(doHostRematch);
+      setHostRematchAskSink((msg) => {
+        const room = getActiveRoom();
+        if (!room || room.role !== 'host') return;
+        if (!room.connection.state.peers.some((p) => p.id === msg.peer && p.role === 'guest')) return;
+        doHostRematch();
+      });
       // 房主连着大厅没动牌、客人却已经进来了 ⇒ 先各给一份当下的，别让人家等下一次变化。
       // 顺序是 auth 先、bc 后：bc 要按席位各出一份，而席位表正是 auth 算出来抄进 netRoom 的
       // ——反过来的话，新进来那位第一次拿到的是"还没绑上"的全遮那份。
       // ready 排在最前：它是局外那一段的事实，与牌无关，但房主那屏那颗钮等着这一格。
       ready.syncNow();
+      // 电脑补位（2027-01-02）：房主在联机大厅给这一桌定的目标总人数，也补发给刚进来的客人；
+      // 没定过（null）就不发——客人那侧默认「不加电脑」，与房主一致。
+      resendLobbyAi(room);
       // 进度表也排在 auth 前：刚连上线那一刻若真在征召，别人才不用等下一次点将才看见进度。
       progress.syncNow();
       auth.syncNow();
@@ -179,6 +213,9 @@ export default function NetRoomBridge() {
         // 迟来的客人要点将进度：这一张表可能一个字没动（座次全来自房主 store 里那批玩家，
         // 与谁进房无关），去重判据会把它按住不发 ⇒ 这里强制重发一遍，让人家一进来就有得看。
         progress?.syncNow();
+        // 电脑补位也要让新进来的人知道（没定过就不发）：房主设了 4 人局，新客人一进来
+        // 就该看到同一句「本局 4 人＝真人若干 + 电脑若干」。
+        if (room) resendLobbyAi(room);
         // 同 start：先把席位表算出来，再按新座次逐人发私有视图。
         auth?.syncNow();
         // 名册换了人⇒把每一帧重新发一遍（与上面那张进度表、bc 的 flush 同一做法）：
@@ -207,7 +244,11 @@ export default function NetRoomBridge() {
     // 接线住在 App 这一层（不随大厅弹窗卸载），所以客人一进牌桌仍跟得住房主每一步。
     // 房主那台机器不接这一根：它自己的 store 就是真值，绝不能让快照回灌自己。
     setGuestSnapshotSink((state) => {
-      if (getActiveRoom()?.role === 'guest') useGameStore.getState().restoreEngineState(state);
+      if (getActiveRoom()?.role === 'guest') {
+        // 房主一开局／进入对局几步的那份快照到了 ⇒ 联机房间弹窗收起（客人不再停在准备界面）。
+        if (state.phase && state.phase !== 'menu' && state.phase !== 'lobby') closeOnlineLobby();
+        useGameStore.getState().restoreEngineState(state);
+      }
     });
     const uninstallGuestActions = installGuestActionBridge();
     syncRoom(getActiveRoom());

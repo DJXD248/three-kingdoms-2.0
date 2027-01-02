@@ -100,10 +100,79 @@ let draftList: NetDraftListFrame | null = null;
  * 同前面几格同一纪律——内容没变就保留同一个引用，`null`＝没话可说（没挂窗、没收到帧、刚退房）。
  */
 let guestAsk: NarrowQuestionFace | null = null;
+/**
+ * 联机房间界面（OnlineLobby）现在该不该挂在屏幕上。住在这一格而不是主菜单的局部 state 里：
+ * 对局结束点「再来一局」时所有玩家都要回到同一张联机房间界面，而那时主菜单根本还没挂载。
+ * 关闭这个界面＝离开房间（由界面那边调 `leave()` 顺手清掉这一格）。
+ */
+let lobbyOpen = false;
+/** 客人侧：房主发来 `bye`（解散房间）这一事实。只让结算画面说一句话，不替客人换屏。 */
+let hostLeftInRoom = false;
+/**
+ * 联机大厅的「电脑补位」目标总人数（2027-01-02）：房主定的这一桌打算坐几个人（2~4），
+ * `null`＝没设（按真人数算＝不加电脑）。房主本机由界面写、客人照抄房主 `lobbyai` 发来的那一个数。
+ * 电脑台数不存——双方用同一条规则（`domain/lobbySeats.planLobbySeats`）从「真人数 + 目标」现算，
+ * 真人进出时电脑自动让位/补回，两边看到的始终是同一张席位表。
+ * 「再来一局」回到大厅时**不清**它（保留上一局的席位安排）；离房（attach／detach）才清。
+ */
+let lobbySeatTarget: number | null = null;
 const listeners = new Set<() => void>();
 
 function notify() {
   for (const listener of listeners) listener();
+}
+
+export function getOnlineLobbyOpen(): boolean {
+  return lobbyOpen;
+}
+
+export function openOnlineLobby(): void {
+  if (lobbyOpen) return;
+  lobbyOpen = true;
+  notify();
+}
+
+export function closeOnlineLobby(): void {
+  if (!lobbyOpen) return;
+  lobbyOpen = false;
+  notify();
+}
+
+export function getHostLeft(): boolean {
+  return hostLeftInRoom;
+}
+
+/** 联机大厅的电脑补位目标：`null`＝没设（不加电脑）；2~4＝这一局打算坐几个人。 */
+export function getLobbySeatTarget(): number | null {
+  return lobbySeatTarget;
+}
+
+/** 房主本机定目标（减到 0 以下或非整数一律按「清掉设置」处理）。只改这一格并发通知。 */
+export function setLobbySeatTarget(target: number | null): boolean {
+  const next = typeof target === 'number' && Number.isInteger(target) && target >= 2 && target <= 4 ? target : null;
+  if (lobbySeatTarget === next) return false;
+  lobbySeatTarget = next;
+  notify();
+  return true;
+}
+
+/**
+ * 客人侧：照抄房主 `lobbyai` 里的目标总人数。`0`＝房主把设置清掉了（回到不加电脑）。
+ * 内容没变就不惊动界面（与连线表、准备表同一纪律）。
+ */
+export function receiveLobbySeatTarget(target: number): boolean {
+  const next = typeof target === 'number' && Number.isInteger(target) && target >= 2 && target <= 4 ? target : null;
+  if (lobbySeatTarget === next) return false;
+  lobbySeatTarget = next;
+  notify();
+  return true;
+}
+
+/** 客人侧收到房主本人发来的 `bye`（解散房间）。只翻这一个布尔，不碰客人自己的对局/屏幕。 */
+export function receiveHostLeft(): void {
+  if (hostLeftInRoom) return;
+  hostLeftInRoom = true;
+  notify();
 }
 
 /**
@@ -142,12 +211,14 @@ export function attachRoom(room: ActiveRoom): void {
   guestAsk = null;
   netStatus = null;
   hostLink = 'online';
+  hostLeftInRoom = false;
   seatMap = null;
   seatMoves = null;
   refusal = null;
   readyTable = null;
   draftProgress = null;
   draftList = null;
+  lobbySeatTarget = null;
   syncStartGate();
   notify();
 }
@@ -159,6 +230,9 @@ export function detachRoom(): void {
   guestAsk = null;
   netStatus = null;
   hostLink = 'online';
+  hostLeftInRoom = false;
+  lobbySeatTarget = null;
+  lobbyOpen = false;
   seatMap = null;
   seatMoves = null;
   refusal = null;
@@ -474,6 +548,74 @@ export function sendGuestDraftConfirm(): boolean {
   if (!target) return false;
   active!.connection.send({ t: 'draftconfirm', ...target });
   return true;
+}
+
+/**
+ * 对局结束后的「再来一局」：
+ *  - 房主那台机器上，真正动手的是 `NetRoomBridge`（清准备表、发 `rematch`、把联机房间界面亮出来），
+ *    这里只挂一句话把请求递过去；
+ *  - 客人点「再来一局」不自己开局，只向房主发 `rematchask`（开不开由房主决定，与准备钮同一口径）。
+ */
+let hostRematchSink: (() => void) | null = null;
+
+export function setHostRematchSink(sink: (() => void) | null): void {
+  hostRematchSink = sink;
+}
+
+export function requestRematch(): boolean {
+  const room = active;
+  if (!room) return false;
+  if (room.role === 'host') {
+    if (!hostRematchSink) return false;
+    hostRematchSink();
+    return true;
+  }
+  const host = room.connection.state.peers.find((p) => p.role === 'host');
+  if (!host) return false;
+  return room.connection.send({ t: 'rematchask', from: room.connection.state.selfId, to: host.id });
+}
+
+/** 房主侧：把客人发来的 `rematchask` 递进接线（到这一步已经由 netSession 把过关）。 */
+let hostRematchAskSink: ((msg: { peer: string }) => void) | null = null;
+
+export function setHostRematchAskSink(sink: ((msg: { peer: string }) => void) | null): void {
+  hostRematchAskSink = sink;
+}
+
+export function deliverHostRematchAsk(msg: { peer: string }): boolean {
+  if (!hostRematchAskSink) return false;
+  hostRematchAskSink(msg);
+  return true;
+}
+
+/**
+ * 客人侧：收到房主的 `rematch`（再来一局）。上一局的镜像局面与各张按局算的表全部作废，
+ * 联机房间界面亮出来等房主重新开局；本机 store 的清空由调用方（OnlineLobby 的回调）调 `resetGame()`。
+ */
+export function receiveHostRematch(): void {
+  guestSnapshot = null;
+  guestAsk = null;
+  seatMap = null;
+  seatMoves = null;
+  refusal = null;
+  readyTable = null;
+  draftProgress = null;
+  draftList = null;
+  hostLeftInRoom = false;
+  lobbyOpen = true;
+  syncStartGate();
+  notify();
+}
+
+/** 解散房间／离开房间：发 bye、关线、清掉房间这一格（界面随后自己 resetGame 回主菜单）。 */
+export function dissolveRoom(): void {
+  const room = active;
+  if (room) {
+    room.connection.leave();
+    detachRoom();
+    return;
+  }
+  closeOnlineLobby();
 }
 
 /** 名册或连线状态变了（谁进来、谁走了）⇒ 让房主侧的接线重新对齐。这里不搬运局面。 */

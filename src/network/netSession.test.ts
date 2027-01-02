@@ -1530,3 +1530,110 @@ describe('切片⑥ 客端：从快照信封里抽出 ask', () => {
     expect(ask).toBeNull();
   });
 });
+
+describe('对局结束后的收尾：解散房间（bye）与再来一局（rematch／rematchask）', () => {
+  const guestInRoom = guestState({ phase: 'in-room', peers: [HOST, GUEST] });
+  const hostInRoom = stepSession(hostState(), text({ t: 'hello', from: GUEST.id, name: GUEST.name, v: STAMP })).state;
+
+  it('客人收到房主发来的 bye（解散房间）⇒ 只报 hostLeft 这一事实，不替客人换屏', () => {
+    const { hostLeft, rematch, state } = stepSession(guestInRoom, text({ t: 'bye', from: HOST.id }));
+    expect(hostLeft).toBe(true);
+    expect(rematch).toBeUndefined();
+    expect(state.note).toContain('房主已解散房间');
+    // 这一条不给房间那格派 snapshot/rematch：客人还留在自己的结算画面上。
+    expect(stepSession(guestInRoom, text({ t: 'bye', from: HOST.id })).rematch).toBeUndefined();
+  });
+
+  it('不是房主发来的 bye：不认（别的客人走了跟"房主解散房间"是两回事）', () => {
+    const other = { id: 'guest-2', name: '客人乙', role: 'guest' as const };
+    const withOther = guestState({ phase: 'in-room', peers: [HOST, GUEST, other] });
+    const { hostLeft, state } = stepSession(withOther, text({ t: 'bye', from: other.id }));
+    expect(hostLeft).toBeUndefined();
+    expect(state.note).not.toContain('房主已解散房间');
+  });
+
+  it('客人收到房主发来的 rematch ⇒ 报 rematch:true；别人冒名发来的一律不认', () => {
+    expect(stepSession(guestInRoom, text({ t: 'rematch', from: HOST.id })).rematch).toBe(true);
+    const other = { id: 'guest-2', name: '客人乙', role: 'guest' as const };
+    const withOther = guestState({ phase: 'in-room', peers: [HOST, GUEST, other] });
+    expect(stepSession(withOther, text({ t: 'rematch', from: other.id })).rematch).toBeUndefined();
+  });
+
+  it('房主收到名册上客人的 rematchask ⇒ 报 rematchAsk；非客人或不是指名的丢掉', () => {
+    expect(stepSession(hostInRoom, text({ t: 'rematchask', from: GUEST.id, to: HOST.id })).rematchAsk).toEqual({ peer: GUEST.id });
+    expect(stepSession(hostInRoom, text({ t: 'rematchask', from: 'stranger', to: HOST.id })).rematchAsk).toBeUndefined();
+    expect(stepSession(hostInRoom, text({ t: 'rematchask', from: GUEST.id, to: 'someone-else' })).rematchAsk).toBeUndefined();
+  });
+
+  it('房主发来的 rematch 经真线送到客人那台机器 ⇒ onRematch 回调只响一次', async () => {
+    const relay = new FakeRelay();
+    let asked = 0;
+    const host = joinRoom(
+      { role: 'host', name: '房主', url: 'ws://127.0.0.1:8787/ROOMAA', roomCode: 'ROOMAA', selfId: HOST.id, socketFactory: relay.factory },
+      () => {},
+    );
+    const guest = joinRoom(
+      {
+        role: 'guest', name: '客人甲', url: 'ws://127.0.0.1:8787/ROOMAA', roomCode: 'ROOMAA',
+        selfId: GUEST.id, socketFactory: relay.factory, onRematch: () => { asked += 1; },
+      },
+      () => {},
+    );
+    await nextTick();
+    // 握手先走一遍（客人报到、房主迎进来）。
+    await nextTick();
+    host.send({ t: 'rematch', from: HOST.id });
+    await nextTick();
+    expect(asked).toBe(1);
+    guest.leave();
+    host.leave();
+  }, 10000);
+});
+
+describe('联机大厅的电脑补位（lobbyai）：只有房主能定，客人照抄目标总人数', () => {
+  const guestInRoom = guestState({ phase: 'in-room', peers: [HOST, GUEST] });
+  const hostInRoom = stepSession(hostState(), text({ t: 'hello', from: GUEST.id, name: GUEST.name, v: STAMP })).state;
+
+  it('客人收到房主发来的 lobbyai ⇒ 报 lobbyAi 那个数（0 也算数：把设置清掉）', () => {
+    expect(stepSession(guestInRoom, text({ t: 'lobbyai', from: HOST.id, target: 3 })).lobbyAi).toBe(3);
+    expect(stepSession(guestInRoom, text({ t: 'lobbyai', from: HOST.id, target: 0 })).lobbyAi).toBe(0);
+  });
+
+  it('不是房主发来的 lobbyai：不认（客人不能自己改电脑补位）', () => {
+    const other = { id: 'guest-2', name: '客人乙', role: 'guest' as const };
+    const withOther = guestState({ phase: 'in-room', peers: [HOST, GUEST, other] });
+    expect(stepSession(withOther, text({ t: 'lobbyai', from: other.id, target: 3 })).lobbyAi).toBeUndefined();
+  });
+
+  it('房主收到客人发来的 lobbyai：不产生任何事件（只有房主那台机器能定）', () => {
+    const res = stepSession(hostInRoom, text({ t: 'lobbyai', from: GUEST.id, target: 4 }));
+    expect(res.lobbyAi).toBeUndefined();
+    expect(res.sends).toEqual([]);
+  });
+
+  it('房主发来的 lobbyai 经真线送到客人那台机器 ⇒ onLobbyAi 回调拿到同一个数（0 也送到）', async () => {
+    const relay = new FakeRelay();
+    const got: number[] = [];
+    const host = joinRoom(
+      { role: 'host', name: '房主', url: 'ws://127.0.0.1:8787/ROOMAA', roomCode: 'ROOMAA', selfId: HOST.id, socketFactory: relay.factory },
+      () => {},
+    );
+    const guest = joinRoom(
+      {
+        role: 'guest', name: '客人甲', url: 'ws://127.0.0.1:8787/ROOMAA', roomCode: 'ROOMAA',
+        selfId: GUEST.id, socketFactory: relay.factory, onLobbyAi: (target) => { got.push(target); },
+      },
+      () => {},
+    );
+    await nextTick();
+    // 握手先走一遍（客人报到、房主迎进来）。
+    await nextTick();
+    host.send({ t: 'lobbyai', from: HOST.id, target: 4 });
+    await nextTick();
+    host.send({ t: 'lobbyai', from: HOST.id, target: 0 });
+    await nextTick();
+    expect(got).toEqual([4, 0]);
+    guest.leave();
+    host.leave();
+  }, 10000);
+});

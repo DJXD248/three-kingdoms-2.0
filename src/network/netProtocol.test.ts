@@ -300,7 +300,7 @@ describe('版本握手：不一致就明确拒，绝不静默半连', () => {
   });
 });
 
-describe('线上证人：信封只认这十九种形状（⑤d 加了客人交回来的那两枚）', () => {
+describe('线上证人：信封只认这二十二种形状（⑤d 加了客人交回来的那两枚；对局结束加了再来一局那两枚）', () => {
   it('往返一致', () => {
     const envelope = { t: 'hello', from: 'a', name: '张三', v: STAMP } as const;
     expect(parseEnvelope(encodeEnvelope(envelope))).toEqual(envelope);
@@ -328,7 +328,7 @@ describe('线上证人：信封只认这十九种形状（⑤d 加了客人交�
     expect(parseEnvelope('{"t":"bye","from":"a"}')).toEqual({ t: 'bye', from: 'a' });
   });
 
-  it('这十九种各给一条合法消息：一种都收不下，就是信封上少了一格（与上面那句"只认这十九种"逐字对账）', () => {
+  it('这二十二种各给一条合法消息：一种都收不下，就是信封上少了一格（与上面那句"只认这二十二种"逐字对账）', () => {
     const V = { app: '2.9.25', proto: NET_PROTOCOL_VERSION, snapshot: NETWORK_SNAPSHOT_VERSION, content: '名单甲' };
     const ITEM: NetDraftItem = { key: 'm0', name: '夏侯惇', faction: '魏', type: '武将', hp: 4, meleeAtk: 2, rangedAtk: 1, skills: [] };
     const ROW = { peer: 'b', seat: 2, name: '客人甲' };
@@ -351,9 +351,12 @@ describe('线上证人：信封只认这十九种形状（⑤d 加了客人交�
       ['draftlist', { t: 'draftlist', from: 'a', to: 'b', seat: 2, total: 10, instruction: '选择10名将领（群势力1-3名，当前0名）', main: [ITEM], qun: [], picked: [], canConfirm: false }],
       ['draftpick', { t: 'draftpick', from: 'b', to: 'a', seat: 2, key: 'm0' }],
       ['draftconfirm', { t: 'draftconfirm', from: 'b', to: 'a', seat: 2 }],
+      ['rematch', { t: 'rematch', from: 'a' }],
+      ['rematchask', { t: 'rematchask', from: 'b', to: 'a' }],
+      ['lobbyai', { t: 'lobbyai', from: 'a', target: 3 }],
       ['bye', { t: 'bye', from: 'b' }],
     ];
-    expect(kinds).toHaveLength(19);
+    expect(kinds).toHaveLength(22);
     for (const [kind, envelope] of kinds) {
       const parsed = parseEnvelope(encodeEnvelope(envelope));
       expect(parsed, kind).not.toBeNull();
@@ -1029,5 +1032,23 @@ describe('选择旁路（K-21①）：act 可带手牌位置，形状不对整�
       expect(parseEnvelope(encodeEnvelope({ ...base, sel: sel as number[] }))).toBeNull();
     }
     expect(parseEnvelope('{"t":"act","from":"b","to":"a","seat":1,"key":"k","sel":"x"}')).toBeNull();
+  });
+});
+
+describe('联机大厅电脑补位信封（lobbyai）：只认 0 或 2~4 的整数目标', () => {
+  const mk = (target: unknown) => JSON.stringify({ t: 'lobbyai', from: 'host-1', target });
+
+  it('合法：2、3、4（目标人数）与 0（清掉设置）', () => {
+    for (const target of [2, 3, 4, 0]) {
+      expect(parseEnvelope(mk(target))).toEqual({ t: 'lobbyai', from: 'host-1', target });
+    }
+  });
+
+  it('不合法：1 人局不成立、5 人超上限、非整数、缺来路 ⇒ 整条拒（不猜一个近似值）', () => {
+    for (const bad of [1, 5, -1, 2.5, '3', null, true, undefined]) {
+      expect(parseEnvelope(mk(bad)), String(bad)).toBeNull();
+    }
+    expect(parseEnvelope(JSON.stringify({ t: 'lobbyai', target: 3 }))).toBeNull();
+    expect(parseEnvelope(JSON.stringify({ t: 'lobbyai', from: '', target: 3 }))).toBeNull();
   });
 });
